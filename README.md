@@ -1,4 +1,4 @@
-# Bol Order Bol
+# ThinkSync Buddy
 
 **A small business owner's workday, run by voice, with their records in one place.** Speak in Hindi, Hinglish or English.
 
@@ -61,5 +61,11 @@ GitHub Actions also checks that `docker compose up` serves the app without a `.e
 - Data stays in one browser. Back it up before clearing browser data.
 - This edition cannot type into other apps and does not send email or messages by itself.
 
-## Where it came from
-Bol Order Bol uses features from ThinkSync Buddy, a separate app by the same author, adapted into this web edition. It was built with AI coding tools. Some ideas, including dictation clean-up and the writing recipes, are based on Talk Buddy, an earlier app by another developer.
+## Where the code came from
+This is the **web edition of ThinkSync Buddy**, adapted from the author's ThinkSync Buddy app, which was named in the Round 1 idea.
+
+- **Most of the source code is reused from that app.** In a comparison on 28 November 2026, before this web edition was renamed, about 96% of the JavaScript lines in `src/` longer than 15 characters also appeared in a ThinkSync Buddy Git snapshot dated 26 November.
+- **Parts of the app existed before Round 2** (27 to 30 November). This repository does not claim that all of its code was written during Round 2. Its Git history starts at publication and does not show when the code was written.
+- It was built with AI coding tools.
+- Some ideas, including dictation clean-up and the writing recipes, are based on Talk Buddy, an earlier app by another developer. Some dictation option ideas follow [Handy](https://github.com/cjpais/Handy) (MIT licence).
+- This web edition does not include everything in ThinkSync Buddy. For example, it cannot type into other apps.

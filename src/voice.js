@@ -1,3 +1,4 @@
+// Web edition of ThinkSync Buddy: adapted from the author's ThinkSync Buddy app. See README, "Where the code came from".
 // ---- Voice module: speaking with the system voice, Voicebox (local, free) or ElevenLabs ----
 MODS.voice = true;
 let elAudio = null;
@@ -19,7 +20,7 @@ async function vbSpeak(text){      // Voicebox: free voice cloning that runs on 
 async function loadVbVoices(){
   const m = $('elmsg');
   try { const r = await fetch(VOICEBOX+'/profiles'); if (!r.ok) throw 0; V.vbVoices = (await r.json()).map(v=>({id:v.id, cloned:v.voice_type==='cloned', name:v.name+(v.voice_type==='cloned'?' (cloned)':'')})); render(); }
-  catch(e){ V.vbVoices = null; if (m) m.textContent = 'Voicebox is not reachable. Start it with "Start Bol Order Bol" so it accepts requests from this app.'; }
+  catch(e){ V.vbVoices = null; if (m) m.textContent = 'Voicebox is not reachable. Start it with "Start ThinkSync Buddy" so it accepts requests from this app.'; }
 }
 function say(text){
   const si = typeof SI==='undefined' ? null : SI, done = () => { if (si){ si.speaking = false; si.buf = []; si.n = 0; } };

@@ -1,3 +1,4 @@
+// Web edition of ThinkSync Buddy: adapted from the author's ThinkSync Buddy app. See README, "Where the code came from".
 // ---- Module loader (only in the Lite edition): features are separate files that are installed when the user asks, kept on this device, and can be removed again ----
 const LAZY = /*TSB:LAZY*/{};
 function modOpen(){ return new Promise((ok,no)=>{ const r = indexedDB.open('tsb-modules',1); r.onupgradeneeded = () => r.result.createObjectStore('m',{keyPath:'id'}); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }); }

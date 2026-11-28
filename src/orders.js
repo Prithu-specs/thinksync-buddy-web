@@ -1,3 +1,4 @@
+// Web edition of ThinkSync Buddy: adapted from the author's ThinkSync Buddy app. See README, "Where the code came from".
 // ---- Orders module: a small workshop owner changes an order by speaking, hears the exact change read back, confirms or corrects it by voice, and asks what is due. ----
 // Everything stays on this device. Speech to text uses the Meetings module's on-device speech model; replies are spoken with the system voice (or the Human voice module if it is on).
 // The logic (ordHandle) is separate from the microphone, so the same code runs from the typed test box.

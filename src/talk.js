@@ -1,3 +1,4 @@
+// Web edition of ThinkSync Buddy: adapted from the author's ThinkSync Buddy app. See README, "Where the code came from".
 // ---- Talk Buddy module: recording, on-device speech to text (Whisper), summaries with Gemma (Ollama) ----
 MODS.talk = true;
 const OLLAMA = 'http://localhost:11434';
@@ -33,7 +34,7 @@ function voiceHtml(p){
 }
 function micFail(e){
   V.err = (e && e.name) || 'error'; const nomr = e==='nomr';
-  V.msg = nomr ? 'Recording is not available in this window.' : (window.__TAURI__ ? 'The microphone is blocked for this app. Press the button below, switch Bol Order Bol ON, then press Record again.' : 'The microphone was not allowed. Allow it in the browser address bar, then try again.');
+  V.msg = nomr ? 'Recording is not available in this window.' : (window.__TAURI__ ? 'The microphone is blocked for this app. Press the button below, switch ThinkSync Buddy ON, then press Record again.' : 'The microphone was not allowed. Allow it in the browser address bar, then try again.');
   render();
 }
 async function startRec(mode, later){
@@ -408,7 +409,7 @@ function autoStart(){
   if (V.state!=='idle') return; const d = new Date();
   newPage('meeting'); const p = page(); p.title = W.label+' '+d.toLocaleDateString([], {day:'numeric', month:'short'})+' '+d.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}); save();
   V.auto = true; startRec('meeting'); W.asked = false;
-  noteSend('Bol Order Bol', 'Recording '+p.title+'. Please tell the others you are recording.');
+  noteSend('ThinkSync Buddy', 'Recording '+p.title+'. Please tell the others you are recording.');
 }
 async function postMeeting(pid){
   const p = db.pages.find(x=>x.id===pid); if (!p || !p.transcript) return;
@@ -416,7 +417,7 @@ async function postMeeting(pid){
   try { R.rid = 'r-minutes'; R.sel = {[pid]:true}; R.out = ''; await runRecipe();
     if (R.out && !p.blocks.some(b => b.k==='h' && b.t==='Minutes')){ p.blocks.push({id:uid(), k:'h', t:'Minutes', done:false}); R.out.split('\n').forEach(l => { if (l.trim()) p.blocks.push({id:uid(), k:'p', t:l.trim(), done:false, rem:''}); }); touch(p); } } catch(e){}
   saveMeetingMd(p); render();
-  noteSend('Bol Order Bol', (p.blocks.some(b=>b.t==='Minutes') ? 'Transcript, notes, minutes and the Markdown file are ready: ' : 'Transcript saved. Start Ollama to get the notes and minutes: ')+p.title);
+  noteSend('ThinkSync Buddy', (p.blocks.some(b=>b.t==='Minutes') ? 'Transcript, notes, minutes and the Markdown file are ready: ' : 'Transcript saved. Start Ollama to get the notes and minutes: ')+p.title);
 }
 async function meetPoll(){
   const mode = db.settings.autoRec || 'ask'; if (mode==='off') return;
@@ -426,7 +427,7 @@ async function meetPoll(){
   if (apps.length){ W.gone = 0; W.seen++; W.label = meetLabel(apps[0]); } else { W.seen = 0; W.gone++; }
   if (W.gone >= 3){ W.asked = false; W.dismissed = false; }
   if (V.state==='idle' && W.seen >= 2 && !W.dismissed && !W.asked){ if (mode==='auto') autoStart(); else W.asked = true; }
-  if (rec && V.auto && W.gone >= (db.settings.autoEndPolls||20)) { noteSend('Bol Order Bol', 'The call ended. Making the transcript, notes and minutes…'); stopRec(); }   // about a minute after the call releases the microphone
+  if (rec && V.auto && W.gone >= (db.settings.autoEndPolls||20)) { noteSend('ThinkSync Buddy', 'The call ended. Making the transcript, notes and minutes…'); stopRec(); }   // about a minute after the call releases the microphone
 }
 function dockNative(){
   const send = () => { try { TAURI.core.invoke('dock_state', {state:JSON.stringify({state:V.state, mode:(V.mode==='hold'?'dictate':V.mode), err:V.err?1:0, prompt:(W.asked && V.state==='idle') ? W.label : '', t:V.state==='rec'?vtime():''})}); } catch(e){} };
@@ -515,7 +516,7 @@ function dockCard(){
   const c = dockCfg(), names = ['Top left','Top','Top right','Left','Middle','Right','Bottom left','Bottom','Bottom right'];
   return '<div class="card"><h3>Floating bar</h3><div class="set"><div>Pin it to<small>Pick a spot on the screen</small></div><div style="display:grid;grid-template-columns:repeat(3,52px);gap:6px">'+
     names.map((n,i)=>'<button class="chip" style="min-height:34px;justify-content:center;padding:0;font-size:11px;'+(c.pos[0]===i%3&&c.pos[1]===Math.floor(i/3)?'background:var(--accent);color:var(--on-accent);border-color:var(--accent)':'')+'" data-dockpos="'+i+'" title="'+n+'">'+n.split(' ').map(w=>w[0]).join('')+'</button>').join('')+'</div></div>'+
-    '<div class="set"><div>Meeting calls (Zoom, Teams, Meet, Webex)<small>When a call starts: ask me, record by itself, or do nothing. It stops about a minute after the call ends, then writes the transcript, notes, minutes and a Markdown file in Documents/Bol Order Bol Meetings. Tell the others you are recording.</small></div><select class="field" data-setsel="autoRec"><option value="ask"'+((db.settings.autoRec||'ask')==="ask"?' selected':'')+'>Ask me</option><option value="auto"'+(db.settings.autoRec==="auto"?' selected':'')+'>Record by itself</option><option value="off"'+(db.settings.autoRec==="off"?' selected':'')+'>Do nothing</option></select></div>'+'<div class="set"><div>Hide until I point at it<small>No distraction while you work</small></div><div class="seg">'+[[true,'On'],[false,'Off']].map(([v,l])=>'<button data-dockauto="'+v+'" class="'+(c.auto===v?'on':'')+'">'+l+'</button>').join('')+'</div></div></div>';
+    '<div class="set"><div>Meeting calls (Zoom, Teams, Meet, Webex)<small>When a call starts: ask me, record by itself, or do nothing. It stops about a minute after the call ends, then writes the transcript, notes, minutes and a Markdown file in Documents/ThinkSync Buddy Meetings. Tell the others you are recording.</small></div><select class="field" data-setsel="autoRec"><option value="ask"'+((db.settings.autoRec||'ask')==="ask"?' selected':'')+'>Ask me</option><option value="auto"'+(db.settings.autoRec==="auto"?' selected':'')+'>Record by itself</option><option value="off"'+(db.settings.autoRec==="off"?' selected':'')+'>Do nothing</option></select></div>'+'<div class="set"><div>Hide until I point at it<small>No distraction while you work</small></div><div class="seg">'+[[true,'On'],[false,'Off']].map(([v,l])=>'<button data-dockauto="'+v+'" class="'+(c.auto===v?'on':'')+'">'+l+'</button>').join('')+'</div></div></div>';
 }
 document.addEventListener('click', e => {
   const p = e.target.closest('[data-dockpos]'), a = e.target.closest('[data-dockauto]'); if (!TAURI || (!p && !a)) return;
@@ -557,7 +558,7 @@ async function holdType(text){
   holdHistAdd(text);
   if (HOLD.cancelled) return 'Cancelled.';
   try { await TAURI.core.invoke('type_text', {text:text+(db.settings.holdSpace===false ? '' : ' '), method:db.settings.holdMethod||'paste', enter:!!db.settings.holdEnter}); return 'Typed where your cursor is.'; }
-  catch(e){ return String(e)==='needs-accessibility' ? 'Your words are on the clipboard: press Cmd+V. To have them typed for you, allow Bol Order Bol under Privacy & Security > Accessibility.' : 'The text could not be typed: '+e; }
+  catch(e){ return String(e)==='needs-accessibility' ? 'Your words are on the clipboard: press Cmd+V. To have them typed for you, allow ThinkSync Buddy under Privacy & Security > Accessibility.' : 'The text could not be typed: '+e; }
 }
 
 // ---- Voice commands (hold the key plus Shift, or Ctrl+Shift+Alt, and say what to do). Plain rules, no AI needed: English, Hindi and Hinglish ----
@@ -630,7 +631,7 @@ const AGENT_TOOLS = [
     const n = String(a.to||'').replace(/\D/g, ''); const url = 'https://wa.me/'+n+'?text='+encodeURIComponent(a.text);
     if (TAURI) await TAURI.core.invoke('open_url', {url}); else window.open(url, '_blank'); return 'Done: WhatsApp is open with your message ready. Check it and press Send.'; }}
 ];
-async function calCall(action, args){ if (!TAURI) throw new Error('Calendar needs the app.'); try { return await TAURI.core.invoke('calendar_run', {action, args:JSON.stringify(args)}); } catch(e){ throw new Error(String(e)==='needs-calendar-permission' ? 'Allow Bol Order Bol to control Calendar (System Settings > Privacy & Security > Automation), then try again.' : String(e)); } }
+async function calCall(action, args){ if (!TAURI) throw new Error('Calendar needs the app.'); try { return await TAURI.core.invoke('calendar_run', {action, args:JSON.stringify(args)}); } catch(e){ throw new Error(String(e)==='needs-calendar-permission' ? 'Allow ThinkSync Buddy to control Calendar (System Settings > Privacy & Security > Automation), then try again.' : String(e)); } }
 const agentTools = () => AGENT_TOOLS.map(({name, description, args}) => ({name, description, args}));
 async function agentTool(name, args){
   const tl = AGENT_TOOLS.find(x=>x.name===name); if (!tl) return {ok:false, result:'There is no tool called '+name+'.'};
@@ -644,7 +645,7 @@ async function agentAsk(text){
   if (c){ if (c.k==='tool'){ const r = await agentTool(c.name, c.args); return Object.assign({via:'rules'}, r); } const r = cmdRun(c); return {ok:/^Done/.test(r), via:'rules', result:r.replace(/^Done:?\s*/, '')}; }
   let models = V.ollama && V.ollama.length ? V.ollama : await checkOllama();  /* look again: Ollama may have been started after the app */
   if (!models || !models.length) return {ok:false, result:'Did not understand that. Start Gemma (Ollama) to let the agent plan for itself, or say it as a command, for example “open tasks”.'};
-  const sys = 'You are the agent inside the Bol Order Bol app. Turn the request into tool calls. Tools: '+JSON.stringify(agentTools())+'. Reply ONLY with JSON: {"calls":[{"tool":"name","args":{...}}],"say":"one short sentence for the user"}. Use at most 4 calls. If no tool fits, return {"calls":[],"say":"why"}. Never invent tools. Today is '+new Date().toDateString()+'.';
+  const sys = 'You are the agent inside the ThinkSync Buddy app. Turn the request into tool calls. Tools: '+JSON.stringify(agentTools())+'. Reply ONLY with JSON: {"calls":[{"tool":"name","args":{...}}],"say":"one short sentence for the user"}. Use at most 4 calls. If no tool fits, return {"calls":[],"say":"why"}. Never invent tools. Today is '+new Date().toDateString()+'.';
   let plan; try { plan = JSON.parse(await gemma(models[0], sys, text, true)); } catch(e){ return {ok:false, result:'The agent could not plan that: '+(e.message||e)}; }
   const out = []; for (const cl of (Array.isArray(plan.calls) ? plan.calls : []).slice(0, 4)){ if (cl && cl.tool) out.push(Object.assign({tool:cl.tool}, await agentTool(cl.tool, cl.args))); }
   return {ok:out.length>0 && out.every(x=>x.ok), via:'gemma', steps:out, result:(out.length ? out.map(x=>x.result).join(' · ') : String(plan.say||'Nothing to do.'))};
@@ -747,13 +748,13 @@ function holdSettings(){
     if (mac && st){
       const pr = (ok, label, which) => row(label, ok ? 'Allowed' : 'Not allowed yet', ok ? '' : '<button class="ghost" data-hold="open" data-which="'+which+'">Open settings</button>');
       h += pr(st.listen, 'Notice the key', 'listen') + pr(st.post, 'Type the words for you', 'post') +
-        (st.listen && st.post ? '' : '<div class="sub" style="margin:6px 0 0">Switch Bol Order Bol on in each list, then come back. If it still does nothing, quit and open the app again.</div>');
+        (st.listen && st.post ? '' : '<div class="sub" style="margin:6px 0 0">Switch ThinkSync Buddy on in each list, then come back. If it still does nothing, quit and open the app again.</div>');
     }
     if (!mac && HOLD_OS==='win') h += '<div class="sub" style="margin:6px 0 0">Windows may also use Ctrl+Shift to switch the keyboard language. Turn that off in Windows settings if the two clash.</div>';
     const hist = holdHist().slice(0, 5);
     h += '<div class="set" style="display:block"><div>Recent dictations<small>Kept on this device so nothing is lost if typing fails.</small></div>'+(hist.length ? hist.map((x,i)=>'<div class="set" style="padding:6px 0"><div style="min-width:0"><small>'+esc(new Date(x.t).toLocaleTimeString())+(x.lang ? ' · '+esc(x.lang) : '')+'</small>'+esc(x.text.length>110 ? x.text.slice(0,110)+'…' : x.text)+'</div><button class="ghost" data-holdcopy="'+i+'">Copy</button></div>').join('')+'<div class="add" style="margin-top:6px"><button class="chip" data-hold="clearhist">Clear history</button></div>' : '<div class="sub" style="margin:4px 0 0">Nothing yet.</div>')+'</div>';
   }
-  return h+'<div class="sub" style="margin:8px 0 0">Bol Order Bol only checks whether this key is being held. It does not read or keep what you type.'+(HOLD.msg ? ' '+esc(HOLD.msg) : '')+'</div></div>';
+  return h+'<div class="sub" style="margin:8px 0 0">ThinkSync Buddy only checks whether this key is being held. It does not read or keep what you type.'+(HOLD.msg ? ' '+esc(HOLD.msg) : '')+'</div></div>';
 }
 if (TAURI){
   TAURI.event.listen('ptt', e => {

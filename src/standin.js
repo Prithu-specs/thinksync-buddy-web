@@ -1,3 +1,4 @@
+// Web edition of ThinkSync Buddy: adapted from the author's ThinkSync Buddy app. See README, "Where the code came from".
 // ---- Stand-in module (needs the Talk Buddy module): interview, living memory, attending meetings ----
 MODS.standin = true;
 const speak = text => has('voice') ? say(text) : Promise.resolve();   // without the voice module the stand-in listens and reports only

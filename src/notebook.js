@@ -1,3 +1,4 @@
+// Web edition of ThinkSync Buddy: adapted from the author's ThinkSync Buddy app. See README, "Where the code came from".
 // ---- Notebook module: add sources, then ask questions answered only from them, with citations ----
 MODS.notebook = true;
 let NB = {busy:false, msg:'', add:''};

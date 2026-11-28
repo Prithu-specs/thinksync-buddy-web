@@ -1,3 +1,4 @@
+// Web edition of ThinkSync Buddy: adapted from the author's ThinkSync Buddy app. See README, "Where the code came from".
 // ---- start ----
 function startApp(){
   if (!db.settings.mods && Object.keys(MODS).length <= 1 && typeof LAZY==='undefined'){ db.settings.mods = Object.fromEntries(Object.keys(MODS).map(k=>[k,true])); save(); }

@@ -1,3 +1,4 @@
+// Web edition of ThinkSync Buddy: adapted from the author's ThinkSync Buddy app. See README, "Where the code came from".
 // ---- Workspace module (full workspace): sub-pages, favourites, icons, links between pages, version history, slash menu, and databases with views. Everything stays on this device. ----
 MODS.workspace = true;
 const ICONS = ['📄','📌','⭐','💡','📚','✅','🎯','🧾','📞','🛒','🏠','💼'];

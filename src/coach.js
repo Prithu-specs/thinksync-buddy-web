@@ -1,3 +1,4 @@
+// Web edition of ThinkSync Buddy: adapted from the author's ThinkSync Buddy app. See README, "Where the code came from".
 // ---- Meeting coach: "What did I miss?" answered from the transcript, plus recording consent and a made-up sample meeting ----
 // Every point quotes numbered transcript lines. The quotes are copied from the transcript by this file, never from the AI,
 // so a quote can't be invented. A point that cites no real line is shown as a guess.

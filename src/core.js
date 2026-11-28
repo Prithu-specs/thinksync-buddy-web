@@ -1,3 +1,4 @@
+// Web edition of ThinkSync Buddy: adapted from the author's ThinkSync Buddy app. See README, "Where the code came from".
 const KEY = 'talkbuddy.v1';
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
 const $ = id => document.getElementById(id);
@@ -52,7 +53,7 @@ function featuresCard(){
     ORDER.map(n => '<div class="set"><div>'+CATALOG[n].title+'<small>'+CATALOG[n].desc+(CATALOG[n].needs?' Needs '+CATALOG[CATALOG[n].needs].title+'.':'')+'</small></div>'+
       (installed(n) ? '<div class="seg">'+[['on','On'],['off','Off']].map(([v,l])=>'<button data-act="modset" data-id="'+n+'" data-val="'+v+'" class="'+(has(n)===(v==='on')?'on':'')+'">'+l+'</button>').join('')+'</div>'+(typeof LAZY!=='undefined' ? '<button class="ghost" data-act="modremove" data-id="'+n+'">Remove</button>' : '')
                     : (typeof LAZY!=='undefined' && LAZY[n] ? '<button class="ghost" data-act="modinstall" data-id="'+n+'">Install ('+Math.round(LAZY[n].size/1024)+' KB)</button>' : '<div class="v">Not in this edition</div>'))+'</div>').join('')+
-    (ORDER.every(installed) || typeof LAZY!=='undefined' ? '' : '<div class="sub" style="margin:8px 0 0">This is the '+EDITION+' edition. The full Bol Order Bol includes everything listed here.</div>')+'</div>';
+    (ORDER.every(installed) || typeof LAZY!=='undefined' ? '' : '<div class="sub" style="margin:8px 0 0">This is the '+EDITION+' edition. The full ThinkSync Buddy includes everything listed here.</div>')+'</div>';
 }
 // A gentle suggestion: at most one, first after 15 days and then once every 30 days, never while recording, and it can be switched off for good.
 function suggestion(){
@@ -66,7 +67,7 @@ function suggestion(){
 function suggestHtml(){
   const g = suggestion(); if (!g) return '';
   const c = CATALOG[g.n];
-  return '<div class="card" style="border-color:var(--accent)"><h3>'+(g.add ? 'Would you like to try '+c.title+'?' : 'Enjoying Bol Order Bol?')+'</h3>'+
+  return '<div class="card" style="border-color:var(--accent)"><h3>'+(g.add ? 'Would you like to try '+c.title+'?' : 'Enjoying ThinkSync Buddy?')+'</h3>'+
     (g.add ? c.desc+' You can turn it off again in Settings.' : 'The full edition also has '+c.title+': '+c.desc)+
     '<div class="add" style="margin-top:10px">'+(g.add ? '<button class="chip" data-act="sugyes" data-id="'+g.n+'">Yes, add it</button>' : '')+'<button class="chip" data-act="sugno">'+(g.add?'Not now':'Thanks, noted')+'</button><button class="chip" data-act="sugnever">Don\'t ask again</button></div></div>';
 }
@@ -76,7 +77,7 @@ function vtime(){ const n = Math.floor((Date.now()-V.t0)/1000); return Math.floo
 
 function seed(){
   return {settings:{theme:'system'}, quick:[{id:uid(),b:'Sticky notes live here. Pin the ones that matter.',c:1,pin:false}], tasks:[],
-    pages:[{id:uid(),kind:'page',title:'Welcome to Bol Order Bol',updated:Date.now(),blocks:[
+    pages:[{id:uid(),kind:'page',title:'Welcome to ThinkSync Buddy',updated:Date.now(),blocks:[
       {id:uid(),k:'p',t:'This is a page. Click anywhere and type.'},
       {id:uid(),k:'h',t:'Shortcuts'},
       {id:uid(),k:'bullet',t:'Press Enter for a new line'},
@@ -126,12 +127,12 @@ function pageText(p){
   return (p.title||'Untitled') + '\n\n' + p.blocks.map(b => b.k==='h' ? '\n# '+b.t : b.k==='todo' ? (b.done?'[x] ':'[ ] ')+b.t : b.k==='bullet' ? '- '+b.t : b.t).join('\n');
 }
 function saveText(name, text){
-  if (window.__TAURI__){ window.__TAURI__.core.invoke('save_text_file', {name, content:text}).then(p => { try { flash('Saved in Documents/Bol Order Bol Meetings'); vmsg('Saved in Documents/Bol Order Bol Meetings: '+name); noteSend('Bol Order Bol', 'Saved '+name+' in Documents/Bol Order Bol Meetings'); } catch(e){} }, e => { try { vmsg('Could not save the file: '+e); } catch(_){} }); return; }
+  if (window.__TAURI__){ window.__TAURI__.core.invoke('save_text_file', {name, content:text}).then(p => { try { flash('Saved in Documents/ThinkSync Buddy Meetings'); vmsg('Saved in Documents/ThinkSync Buddy Meetings: '+name); noteSend('ThinkSync Buddy', 'Saved '+name+' in Documents/ThinkSync Buddy Meetings'); } catch(e){} }, e => { try { vmsg('Could not save the file: '+e); } catch(_){} }); return; }
   flash('Saved: '+name); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], {type:'text/markdown'})); a.download = name; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href), 2000); }
 function meetingMd(p){
   const d = new Date(p.when || p.updated), L = ['# '+(p.title||'Untitled meeting'), '', '- Date: '+d.toLocaleString()];
   if (p.link) L.push('- Link: '+p.link);
-  L.push('- Saved from Bol Order Bol', '');
+  L.push('- Saved from ThinkSync Buddy', '');
   p.blocks.forEach(b=>{ if (b.k==='h') L.push('', '## '+b.t, ''); else if (b.k==='todo') L.push('- ['+(b.done?'x':' ')+'] '+b.t); else if (b.k==='bullet') L.push('- '+b.t); else if (b.t.trim()) L.push(b.t, ''); });
   L.push('', '## Transcript', '', p.transcript.trim() || '(No transcript yet.)', '');
   return L.join('\n').replace(/\n{3,}/g, '\n\n');
@@ -139,7 +140,7 @@ function meetingMd(p){
 function transcriptMd(p){
   const d = new Date(p.when || p.updated), L = ['# Transcript: '+(p.title||'Untitled meeting'), '', '- Date: '+d.toLocaleString()];
   if (p.link) L.push('- Link: '+p.link);
-  L.push('- Saved from Bol Order Bol', '', p.transcript.trim() || '(No transcript yet.)', '');
+  L.push('- Saved from ThinkSync Buddy', '', p.transcript.trim() || '(No transcript yet.)', '');
   return L.join('\n');
 }
 function saveTranscriptMd(p){
@@ -395,7 +396,7 @@ const mediaPut = (id, blob) => mediaDo('readwrite', st=>st.put({id, blob}));
 const mediaDel = id => { delete MEDIA.urls[id]; return mediaDo('readwrite', st=>st.delete(id)).catch(()=>0); };
 async function mediaUrl(id){ if (MEDIA.urls[id]) return MEDIA.urls[id]; const r = await mediaDo('readonly', st=>st.get(id)); return r ? (MEDIA.urls[id] = URL.createObjectURL(r.blob)) : ''; }
 function hydrateMedia(){ document.querySelectorAll('[data-mid]').forEach(el => { if (el.getAttribute('src')) return; mediaUrl(el.dataset.mid).then(u => { if (u) el.setAttribute('src', u); }).catch(()=>0); }); }
-// ---- Motion and the welcome tour (Bol Order Bol Design System: calm, transform and opacity only, off when the device asks for less motion) ----
+// ---- Motion and the welcome tour (ThinkSync Buddy Design System: calm, transform and opacity only, off when the device asks for less motion) ----
 const calm = () => !(window.matchMedia && matchMedia('(prefers-reduced-motion:reduce)').matches);
 let LASTKEY = '';
 function countUp(b){ const n = parseInt(b.textContent, 10); if (isNaN(n) || n===0) return; const t0 = performance.now(), step = t => { const p = Math.min(1, (t-t0)/700); b.textContent = p<1 ? Math.round(n*(1-Math.pow(1-p, 3))) : n; if (p<1) requestAnimationFrame(step); }; b.textContent = 0; requestAnimationFrame(step); }
@@ -448,7 +449,7 @@ function checkReminders(){
   db.tasks.forEach(t => {
     if (t.due && !t.done && !t.notified && new Date(t.due) <= now){
       t.notified = true; fired = true; s.alerts.push(t.id);
-      noteSend('Bol Order Bol reminder', t.t);
+      noteSend('ThinkSync Buddy reminder', t.t);
     }
   });
   if (fired){ save(); render(); }
@@ -532,7 +533,7 @@ function addTask(){
 $('file').addEventListener('change', e => {
   const f = e.target.files[0]; if (!f) return;
   const r = new FileReader();
-  r.onload = () => { let msg; try { const d = JSON.parse(r.result); if (!d || !Array.isArray(d.pages)) throw 0; db = norm(d); save(); applyTheme(); msg='Backup imported.'; } catch(err){ msg='That file is not a Bol Order Bol backup.'; }
+  r.onload = () => { let msg; try { const d = JSON.parse(r.result); if (!d || !Array.isArray(d.pages)) throw 0; db = norm(d); save(); applyTheme(); msg='Backup imported.'; } catch(err){ msg='That file is not a ThinkSync Buddy backup.'; }
     render(); const m=$('bmsg'); if (m) m.textContent=msg; };
   r.readAsText(f); e.target.value='';
 });

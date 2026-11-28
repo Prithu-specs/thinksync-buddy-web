@@ -1,7 +1,7 @@
 // backup.js: encrypted backup file. Uses the real Web Crypto and gzip that Node provides.
 import test from 'node:test'; import assert from 'node:assert/strict'; import { load } from './harness.mjs';
 const mk = () => load(['notes', 'backup']);
-test('backup file names are dated and recognisable', () => assert.match(mk().run('bkName()'), /^BolOrderBol-backup-\d{4}-\d{2}-\d{2}-\d{4}\.tsbbackup$/));
+test('backup file names are dated and recognisable', () => assert.match(mk().run('bkName()'), /^ThinkSyncBuddy-backup-\d{4}-\d{2}-\d{2}-\d{4}\.tsbbackup$/));
 test('gzip then gunzip returns the same bytes', async () => { const a = mk(); const src = new TextEncoder().encode('hello hello hello '.repeat(100)); a.ctx.__b = src; const out = await a.run('bkGzip(__b).then(bkGunzip)'); assert.equal(new TextDecoder().decode(out), new TextDecoder().decode(src)); });
 test('the key is derived from the passphrase, so a wrong passphrase gives a different key', async () => {
   const a = mk(); const salt = new Uint8Array(16).fill(7); a.ctx.__s = salt;

@@ -1,3 +1,4 @@
+// Web edition of ThinkSync Buddy: adapted from the author's ThinkSync Buddy app. See README, "Where the code came from".
 // ---- Screen language: English, Hindi or Hinglish. The wording lives in src/i18n.json: {"English text": ["हिन्दी", "Hinglish"]} ----
 // Screens are written in English and translated as they appear, so modules need no changes. What the user wrote is never translated.
 const TR = /*TSB:TR*/{};

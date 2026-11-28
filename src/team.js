@@ -1,3 +1,4 @@
+// Web edition of ThinkSync Buddy: adapted from the author's ThinkSync Buddy app. See README, "Where the code came from".
 // ---- Team module (topic streams), working on this device only: channels, threads, reactions, pins, saved items, scheduled messages, slash commands, status and Do Not Disturb. ----
 // No server is used. Every message fires a 'tsb:message' event, so a later server module can listen to it and sync messages between people.
 MODS.team = true;
@@ -74,12 +75,12 @@ function tSend(at){
   const cmd = /^\/(remind|todo|note)\s+([\s\S]+)$/i.exec(text);
   if (cmd && !at){
     const k = cmd[1].toLowerCase(), body = cmd[2].trim(); tAdd(c, text);
-    if (k==='remind'){ const r = parseReminder('remind me '+body); if (r){ const t = addReminderTask(r, '#'+c.name, ''); tAdd(c, '⏰ Reminder set: '+t.t+(t.due ? ' · '+fmtDue(t.due) : ' (no time found, added to your tasks)'), {who:'Bol Order Bol'}); } else tAdd(c, 'I could not read that. Try: /remind call Ramesh tomorrow at 5 pm', {who:'Bol Order Bol'}); }
-    else if (k==='todo'){ addReminderTask({task:body, due:'', repeat:''}, '#'+c.name, ''); tAdd(c, '✅ Added to your tasks: '+body, {who:'Bol Order Bol'}); }
-    else { db.quick.unshift(kNewSafe(body)); tAdd(c, '📝 Saved as a sticky note: '+body, {who:'Bol Order Bol'}); save(); }
+    if (k==='remind'){ const r = parseReminder('remind me '+body); if (r){ const t = addReminderTask(r, '#'+c.name, ''); tAdd(c, '⏰ Reminder set: '+t.t+(t.due ? ' · '+fmtDue(t.due) : ' (no time found, added to your tasks)'), {who:'ThinkSync Buddy'}); } else tAdd(c, 'I could not read that. Try: /remind call Ramesh tomorrow at 5 pm', {who:'ThinkSync Buddy'}); }
+    else if (k==='todo'){ addReminderTask({task:body, due:'', repeat:''}, '#'+c.name, ''); tAdd(c, '✅ Added to your tasks: '+body, {who:'ThinkSync Buddy'}); }
+    else { db.quick.unshift(kNewSafe(body)); tAdd(c, '📝 Saved as a sticky note: '+body, {who:'ThinkSync Buddy'}); save(); }
   } else {
     const m = tAdd(c, text, {at: at||'', media:pend.slice()}); TEAM.files = [];
-    if (c.name==='notes-to-self' && !at){ const r = parseReminder(text); if (r){ const t = addReminderTask(r, '#'+c.name, ''); tAdd(c, '⏰ Reminder set: '+t.t+(t.due ? ' · '+fmtDue(t.due)+(t.repeat?' · repeats '+t.repeat:'') : ' (no time found, added to your tasks)'), {who:'Bol Order Bol'}); } }
+    if (c.name==='notes-to-self' && !at){ const r = parseReminder(text); if (r){ const t = addReminderTask(r, '#'+c.name, ''); tAdd(c, '⏰ Reminder set: '+t.t+(t.due ? ' · '+fmtDue(t.due)+(t.repeat?' · repeats '+t.repeat:'') : ' (no time found, added to your tasks)'), {who:'ThinkSync Buddy'}); } }
   }
   el.value = ''; if (at) info('Message scheduled for '+fmtDue(at)); render(); $('main').scrollTop = $('main').scrollHeight; const n = $('tmsg'); if (n) n.focus();
 }

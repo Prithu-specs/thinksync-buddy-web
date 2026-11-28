@@ -1,7 +1,8 @@
+// Web edition of ThinkSync Buddy: adapted from the author's ThinkSync Buddy app. See README, "Where the code came from".
 // ---- Backup module: one encrypted file with everything, written only to this device (a download, or a folder you choose). Nothing is uploaded. ----
 // The file is encrypted with AES-256-GCM. The key comes from your passphrase (PBKDF2, 600,000 rounds). Without the passphrase the file cannot be opened by anyone.
 MODS.backup = true;
-const BKF = 'thinksync-backup/1', BKP = 'BolOrderBol-backup-', BKX = '.tsbbackup', BKITER = 600000;
+const BKF = 'thinksync-backup/1', BKP = 'ThinkSyncBuddy-backup-', BKX = '.tsbbackup', BKITER = 600000;
 const BK = {has:false, dir:null, perm:'', msg:'', busy:false, media:0, restoreInfo:'', setup:false};
 const bkEnc = new TextEncoder();
 const bkB64 = u8 => { let s = ''; for (let i=0;i<u8.length;i+=0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i+0x8000)); return btoa(s); };
@@ -31,7 +32,7 @@ async function bkBuild(){
   const k = await bkGet('key'); if (!k) throw new Error('Set a passphrase first.');
   const data = JSON.stringify(await bkCollect()), gz = await bkGzip(bkEnc.encode(data)), iv = crypto.getRandomValues(new Uint8Array(12)), created = new Date().toISOString();
   const ct = await crypto.subtle.encrypt({name:'AES-GCM', iv, additionalData:bkEnc.encode(BKF+'|'+created)}, k.key, gz);
-  return {text:JSON.stringify({format:BKF, app:'Bol Order Bol', created, kdf:{name:'PBKDF2-SHA256', iter:k.iter, salt:k.salt}, cipher:'AES-256-GCM', gzip:true, iv:bkB64(iv), data:bkB64(new Uint8Array(ct))}), created, key:k.key};
+  return {text:JSON.stringify({format:BKF, app:'ThinkSync Buddy', created, kdf:{name:'PBKDF2-SHA256', iter:k.iter, salt:k.salt}, cipher:'AES-256-GCM', gzip:true, iv:bkB64(iv), data:bkB64(new Uint8Array(ct))}), created, key:k.key};
 }
 const bkName = () => { const d = new Date(), p = n => String(n).padStart(2,'0'); return BKP+d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'-'+p(d.getHours())+p(d.getMinutes())+BKX; };
 async function bkVerify(text, key){
@@ -70,7 +71,7 @@ async function bkChooseFolder(){
 }
 async function bkAllow(){ try { BK.perm = await BK.dir.requestPermission({mode:'readwrite'}); BK.msg = BK.perm==='granted' ? 'Permission given.' : 'Permission was not given.'; } catch(e){ BK.msg = 'Permission could not be requested.'; } render(); }
 async function bkOpenFile(file, pass){
-  const j = JSON.parse(await file.text()); if (j.format!==BKF) throw new Error('This is not a Bol Order Bol backup file.');
+  const j = JSON.parse(await file.text()); if (j.format!==BKF) throw new Error('This is not a ThinkSync Buddy backup file.');
   const key = await bkDerive(pass, bkUn64(j.kdf.salt), j.kdf.iter, false); let gz;
   try { gz = await crypto.subtle.decrypt({name:'AES-GCM', iv:bkUn64(j.iv), additionalData:bkEnc.encode(j.format+'|'+j.created)}, key, bkUn64(j.data)); } catch(e){ throw new Error('Wrong passphrase, or the file is damaged.'); }
   return {d:JSON.parse(new TextDecoder().decode(await bkGunzip(gz))), created:j.created};
@@ -113,7 +114,7 @@ document.addEventListener('click', async e => {
     case 'folder': bkChooseFolder(); break;
     case 'allow': bkAllow(); break;
     case 'set': db.settings[D.k] = D.k==='bkKeep' ? +D.v : D.v; save(); render(); break;
-    case 'share': try { const bld = await bkBuild(), f = new File([bld.text], bkName(), {type:'application/octet-stream'}); if (navigator.canShare && navigator.canShare({files:[f]})) await navigator.share({files:[f], title:'Bol Order Bol backup'}); else { BK.msg = 'Sharing files is not available here. Use Back up now instead.'; render(); } } catch(err){ BK.msg = 'The file was not shared.'; render(); } break;
+    case 'share': try { const bld = await bkBuild(), f = new File([bld.text], bkName(), {type:'application/octet-stream'}); if (navigator.canShare && navigator.canShare({files:[f]})) await navigator.share({files:[f], title:'ThinkSync Buddy backup'}); else { BK.msg = 'Sharing files is not available here. Use Back up now instead.'; render(); } } catch(err){ BK.msg = 'The file was not shared.'; render(); } break;
     case 'restore': { const f = $('bkfile').files[0], p = $('bkrp').value; if (!f || !p){ BK.restoreInfo = 'Choose a file and type its passphrase.'; render(); break; }
       try { BK.restoreInfo = 'Opening the backup…'; render(); const r = await bkOpenFile(f, p); if (!confirm('This backup was made on '+new Date(r.created).toLocaleString()+' and has '+r.d.db.pages.length+' pages, '+r.d.db.quick.length+' quick notes and '+r.d.db.tasks.length+' tasks. Replace everything in the app with it?')){ BK.restoreInfo = 'Restore cancelled. Nothing was changed.'; render(); break; } await bkApply(r.d); } catch(err){ BK.restoreInfo = err.message || 'The backup could not be opened.'; render(); } break; }
     case 'undorestore': { const old = localStorage.getItem('talkbuddy.v1.before-restore'); if (old){ localStorage.setItem(KEY, old); localStorage.removeItem('talkbuddy.v1.before-restore'); clearTimeout(saveTimer); location.reload(); } break; }

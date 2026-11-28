@@ -1,3 +1,4 @@
+// Web edition of ThinkSync Buddy: adapted from the author's ThinkSync Buddy app. See README, "Where the code came from".
 // ---- Notes module: pages list, sticky notes, tasks and reminders ----
 MODS.notes = true;
 function pagesView(){
@@ -71,8 +72,8 @@ function tasksView(now){
       (!open.length&&!todos.length?'<div class="card tempty"><div class="pti">🎉</div>Nothing to do. Add a task above.</div>':'')+sec('Done',done)+'</div></div>';
 }
 function notesSettings(){ const perm = notePerm();
-  return '<div class="card"><h3>Reminders</h3><div class="set"><div>System notifications<small>Reminders appear only while Bol Order Bol is open</small></div>'+
-        (perm==='granted'?'<div class="v">On</div>':perm==='default'?'<button class="ghost" data-act="notify">Turn on</button>':'<div class="v">'+(perm==='denied'?(window.__TAURI__?'Blocked. Allow Bol Order Bol in System Settings, then Notifications':'Blocked in browser settings'):'Not available here')+'</div>')+'</div></div>';
+  return '<div class="card"><h3>Reminders</h3><div class="set"><div>System notifications<small>Reminders appear only while ThinkSync Buddy is open</small></div>'+
+        (perm==='granted'?'<div class="v">On</div>':perm==='default'?'<button class="ghost" data-act="notify">Turn on</button>':'<div class="v">'+(perm==='denied'?(window.__TAURI__?'Blocked. Allow ThinkSync Buddy in System Settings, then Notifications':'Blocked in browser settings'):'Not available here')+'</div>')+'</div></div>';
 }
 
 // ---- Keep behaviour ----
