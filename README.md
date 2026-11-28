@@ -1,0 +1,65 @@
+# Bol Order Bol
+
+**A small business owner's workday, run by voice, with their records in one place.** Speak in Hindi, Hinglish or English.
+
+Theme: **Livelihoods and small business** (India Runs on Voice, Scaler × Wispr Flow). This repository is the web edition.
+
+## The problem
+An owner of a small workshop takes order changes, promises call-backs and meets buyers while their hands are busy. The details end up on paper, in chats to themselves or in memory, spread across places that do not connect.
+
+## Try it in four steps
+1. **Change an order.** Trackers → Customer orders → add the 3 sample orders → **Start talking**: "Sharma wale navy order mein 120 ki jagah 150 kar do". The app reads the change back and saves only after "haan", keeping the old and new value.
+2. **Set a reminder.** In Notes, type or say: "Ramesh ko kal shaam 6 baje call karna yaad dilana". A task for tomorrow at 6 pm is created.
+3. **Record a meeting.** Press **Record**. The speech is turned into a transcript in the browser.
+4. **Find it later.** Use Search across notes, pages and tasks.
+
+On the first screen, press **Start** to switch on all features.
+
+## What is inside
+Pages and sticky notes, tasks and reminders, meeting recording and transcripts, trackers (table, board, calendar), voice order changes, notebooks, topic chats, an encrypted backup file, and an early meeting stand-in.
+
+## Run it
+```bash
+docker compose up
+```
+Open http://localhost:8080 in Google Chrome and allow the microphone. No API keys and no `.env` file are needed.
+
+## Settings (`.env.example`)
+| Name | Needed | Meaning | Default |
+|---|---|---|---|
+| `APP_PORT` | No | Port on your computer | `8080` |
+
+## What works without extra setup
+| Feature | Needs |
+|---|---|
+| Notes, tasks, reminders, trackers, search, typed order test | Nothing more |
+| Speech to text (orders, dictation, meetings) | Internet on first use, to download the speech library and Whisper model. Speed depends on the computer |
+| Meeting summaries, writing recipes, notebook answers, stand-in, meeting coach | A language model: [Ollama](https://ollama.com) running Gemma on your computer, or your own OpenAI-compatible service. **The Docker setup does not include one.** A hosted service needs your own key and may cost money |
+| Natural or cloned voice (optional) | Your own ElevenLabs key; paid limits apply |
+| Reading PDF files in notebooks | Internet, to load the PDF library |
+
+## Privacy
+- Notes and records are stored in your browser. There is no account or sync in this edition.
+- Speech to text runs inside the browser. The library comes from jsDelivr and the model from Hugging Face.
+- Spoken replies use your browser's voices. Some browser voices are online services that receive the text.
+- If you choose a hosted language model or voice service, the text you use with it is sent there.
+
+## How it is built
+Plain JavaScript with no framework. `node build.mjs` joins the files in `src/` into one page, served by nginx. Order changes and reminders are understood by rules, not by a language model.
+
+## Tests
+```bash
+node --test "test/*.test.mjs"
+```
+GitHub Actions also checks that `docker compose up` serves the app without a `.env` file.
+
+## Limits (honest)
+- An early build. The sample orders are made up. Voice order changes cover quantity and dispatch date; the app also answers what is due.
+- Hindi speech in notes and meetings is meant to stay in Hindi, with an English translation under it. This is tested only with a stand-in speech model, **not yet with a real voice**.
+- Voice order changes understand Hinglish and Hindi phrasing; a full-English change such as "from 120 to 150" is not understood yet.
+- Speech accuracy and speed with real workshop speakers and noise **have not been measured**. Hindi accuracy needs work.
+- Data stays in one browser. Back it up before clearing browser data.
+- This edition cannot type into other apps and does not send email or messages by itself.
+
+## Where it came from
+Bol Order Bol uses features from ThinkSync Buddy, a separate app by the same author, adapted into this web edition. It was built with AI coding tools. Some ideas, including dictation clean-up and the writing recipes, are based on Talk Buddy, an earlier app by another developer.

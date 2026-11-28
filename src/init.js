@@ -1,0 +1,9 @@
+// ---- start ----
+function startApp(){
+  if (!db.settings.mods && Object.keys(MODS).length <= 1 && typeof LAZY==='undefined'){ db.settings.mods = Object.fromEntries(Object.keys(MODS).map(k=>[k,true])); save(); }
+  applyTheme(); render(); checkReminders(); setInterval(checkReminders, 15000);
+  if (!db.settings.toured && !needsWelcome()) setTimeout(() => tourShow(0), 700);
+  if (MODS.talk){ checkOllama(); aqLoad(); }
+  if (MODS.standin){ setTimeout(dailyLearn, 30000); setInterval(dailyLearn, 3600e3); }
+  permLoad();
+}
