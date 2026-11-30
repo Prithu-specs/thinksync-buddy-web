@@ -2,6 +2,8 @@
 
 **A small business owner's workday, run by voice, with their records in one place.** Speak in Hindi, Hinglish or English.
 
+> **यह app अभी निर्माणाधीन है, और आगे बहुत सारे features जोड़े जाएंगे।** This app is still under construction; many more features are planned. The aim: what a small business keeps on paper slips gets written down in one app.
+
 Theme: **Livelihoods and small business** (India Runs on Voice, Scaler × Wispr Flow). This repository is the web edition.
 
 ## The problem
@@ -53,8 +55,17 @@ node --test "test/*.test.mjs"
 ```
 GitHub Actions also checks that `docker compose up` serves the app without a `.env` file.
 
+## Coming later (planned, not built yet)
+- Billing: invoices made from delivered orders.
+- GST compliance: GST details on bills and records that help with returns, to be checked with a tax professional.
+- Vendor registration: vendor profiles with contact and GST details.
+- The business's full khata: money in, money out and balances with buyers and vendors in one ledger.
+- Sending payment reminders automatically, only with the owner's approval and the other side's consent; this needs a server and a messaging service.
+
+None of these exists in the app today.
+
 ## Limits (honest)
-- An early build. The sample orders are made up. By voice you can add an order, change its quantity, dispatch date or status, record an advance, ask what is due, late, still pending or changed, hear today's report or the list of commands, prepare a WhatsApp message draft (the app sends nothing; the link opens WhatsApp with the text for you to send), set an order reminder, undo the last change, and ask for a reply again. Every change waits for a yes. A new order accepts only a fixed list of items and colours, and the parsing follows fixed rules, not a language model. These newer commands are tested with typed sentences; real-voice testing is incomplete.
+- An early build. The sample orders are made up. By voice you can add an order, change its quantity, dispatch date or status, record an advance, the order amount and each buyer's payment term (cash, 7, 15, 30 or 60 days), after which delivery sets a payment reminder with a message draft by itself (nothing is sent to the buyer automatically), ask whose payment is pending, keep vendor bills with the same payment terms (part or full payment, a reminder on the pay-by day, and which vendors are to be paid), ask what is due, late, still pending or changed, hear today's report or the list of commands, prepare a WhatsApp message draft (the app sends nothing; the link opens WhatsApp with the text for you to send), set an order reminder, undo the last change, and ask for a reply again. Every change waits for a yes. A new order accepts only a fixed list of items and colours, and the parsing follows fixed rules, not a language model. These newer commands are tested with typed sentences; real-voice testing is incomplete.
 - The order screen uses the Whisper `small` speech model, a larger one-time download than `base`, because `base` wrote some Hindi in Urdu letters. A few seconds' wait per sentence is normal. Some misspellings the model produced are accepted; these were tuned on cloned-voice test clips, so accuracy with real speakers is not established.
 - By default a spoken sentence ends when you press "I have finished" (limit two minutes); ending after two seconds of quiet is a setting.
 - Hindi speech in notes and meetings is meant to stay in Hindi, with an English translation under it. This is tested only with a stand-in speech model, **not yet with a real voice**.

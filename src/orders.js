@@ -3,19 +3,23 @@
 // Speech to text runs on this device. Replies are spoken with Google's online Hindi voice when the browser has it (the reply text goes to Google), else a system voice or the Voice module.
 // The logic (ordHandle) is separate from the microphone, so the same code runs from the typed test box.
 MODS.orders = true;
-const ORD = {on:false, state:'idle', pending:null, ask:null, draft:null, note:null, log:[], heard:'', text:'', idle:0, stream:null, ctx:null, an:null, thr:0.02, busy:false};
+const ORD = {on:false, state:'idle', pending:null, ask:null, draft:null, note:null, ven:null, log:[], heard:'', text:'', idle:0, stream:null, ctx:null, an:null, thr:0.02, busy:false};
 const ordTrk = () => (db.dbs||[]).find(d => d.title==='Customer orders');
 const ORD_AL = {sharma:['sharma','शर्मा'], metro:['metro','मेट्रो','मेक्रो'], uniform:['uniform','यूनिवार्म','यूनिफॉर्म','यूनिफार्म','यूनीफॉर्म'], shirt:['shirt','शर्ट','कमीज'], navy:['navy','नेवी','नेभी','नीला','blue','नेवी ब्लू'], grey:['grey','gray','ग्रे','स्लेटी','धूसर'], white:['white','सफेद','सफ़ेद','वाइट','safed']};
 const ordAl = v => { const w = String(v||'').toLowerCase().trim(), ws = w.split(/\s+/)[0]; return Array.from(new Set([w].concat(ORD_AL[w]||[], ORD_AL[ws]||[]).filter(Boolean))); };
 function ordPull(o){   // the order book is the "Customer orders" tracker; the voice screen reads and writes its rows
   const d = ordTrk(); if (!d) return; const pid = n => (d.props.find(p => p.name===n)||{}).id;
-  const P = {b:pid('Buyer'), i:pid('Item'), c:pid('Colour'), q:pid('Quantity'), d:pid('Due date'), s:pid('Status'), a:pid('Advance (₹)')};
-  o.list = d.rows.map((r,k) => ({id:'ORD-'+(101+k), rowId:r.id, buyer:String(r.vals[P.b]||'').trim(), item:String(r.vals[P.i]||'').trim(), colour:String(r.vals[P.c]||'').trim(), qty:parseInt(r.vals[P.q],10), due:String(r.vals[P.d]||''), status:String(r.vals[P.s]||'New'), advance:parseInt(r.vals[P.a],10)||0}))
+  const P = {b:pid('Buyer'), i:pid('Item'), c:pid('Colour'), q:pid('Quantity'), d:pid('Due date'), s:pid('Status'), a:pid('Advance (₹)'), tt:pid('Order total (₹)'), on:pid('Delivered on')};
+  o.list = d.rows.map((r,k) => ({id:'ORD-'+(101+k), rowId:r.id, buyer:String(r.vals[P.b]||'').trim(), item:String(r.vals[P.i]||'').trim(), colour:String(r.vals[P.c]||'').trim(), qty:parseInt(r.vals[P.q],10), due:String(r.vals[P.d]||''), status:String(r.vals[P.s]||'New'), advance:parseInt(r.vals[P.a],10)||0, total:parseInt(r.vals[P.tt],10)||0, deliveredOn:String(r.vals[P.on]||'')}))
+    .map(x => Object.assign(x, {terms:(o.terms||{})[x.buyer.toLowerCase()] ?? ''}))     // payment terms belong to the buyer
     .filter(x => x.buyer && x.qty>0 && /^\d{4}-\d{2}-\d{2}$/.test(x.due)).map(x => Object.assign(x, {al:{buyer:ordAl(x.buyer), item:ordAl(x.item), colour:ordAl(x.colour)}}));
 }
 function ordPush(o){
   const d = ordTrk(), r = d && d.rows.find(x => x.id===o.rowId); if (!r) return; const pid = n => (d.props.find(p => p.name===n)||{}).id;
   r.vals[pid('Quantity')] = o.qty; r.vals[pid('Due date')] = o.due; if (pid('Status')) r.vals[pid('Status')] = o.status; if (pid('Advance (₹)') && o.advance) r.vals[pid('Advance (₹)')] = o.advance; else if (pid('Advance (₹)')) delete r.vals[pid('Advance (₹)')];
+  const keep = (name, type, v) => { let col = d.props.find(p => p.name===name); if (!col){ if (v==='' || v===0) return; col = mkProp(name, type); d.props.push(col); } if (v==='' || v===0) delete r.vals[col.id]; else r.vals[col.id] = v; };
+  keep('Order total (₹)', 'number', o.total); keep('Delivered on', 'date', o.deliveredOn); keep('Payment terms', 'text', o.terms==='' ? '' : ordTermsText(o.terms));
+  const book = db.orders.terms = db.orders.terms || {}, key = o.buyer.toLowerCase(); if (o.terms==='') delete book[key]; else book[key] = o.terms;
 }
 const ordStore = () => { const o = db.orders = db.orders || {}; o.list = o.list || []; o.hist = o.hist || []; if (ordTrk()) ordPull(o); return o; };
 const ordLang = () => db.settings.ordLang || 'hinglish';
@@ -135,13 +139,13 @@ function ordFind(str, tk){
 const ORD_YES = /^(haan|han|haa|ha|haanji|yes|yeah|yep|ok|okay|theek|thik|sahi|correct|confirm|save|pakka|ji)$/;
 const ORD_NO = /^(nahi|nahin|nai|no|nope|cancel|ruko|stop|rehne|chhod|chhodo|mat)$/;
 const ORD_QW = /^(kya|kaun|kaunse|kaunsa|which|what|kitne|kitna|due|dispatch|jana|jaana|bhejna|bhejne|deliver)$/;
-const ORD_FIELD = {qty:'quantity', due:'delivery', status:'status', advance:'advance'};
-const ordVal = (field, v) => field==='due' ? ordFmt(v) : field==='advance' ? '₹'+v : v;
+const ORD_FIELD = {qty:'quantity', due:'delivery', status:'status', advance:'advance', total:'order total', terms:'payment terms'};
+const ordVal = (field, v) => field==='due' ? ordFmt(v) : field==='advance' ? '₹'+v : field==='total' ? (v ? '₹'+v : ordT('not set', 'darj nahi')) : field==='terms' ? (v==='' ? ordT('not set', 'darj nahi') : ordTermsText(v)) : v;
 const ordBit = c => c.field==='new' ? ordT('new order added', 'naya order juda') : ORD_FIELD[c.field]+' '+ordVal(c.field, c.old)+ordT(' to ', ' se ')+ordVal(c.field, c.nw);
 const ordNowIs = c => ORD_FIELD[c.field]+ordT(' is now ', ' ab ')+ordVal(c.field, c.nw)+ordT('', ' hai');
 
 // ---- Advance money by voice. Money is never guessed: "received" adds, "total ... kar do" replaces, anything else is asked ----
-const ORD_GOT = /\b(diya|diye|mila|mile|aaya|aaye|aya|jama|received|paid)\b|दिया|दिए|मिला|मिले|आया|आए|जमा/;
+const ORD_GOT = /\b(diya|diye|mila|mile|aaya|aaye|aya|jama|received|paid|aa gaya|aa gya|aa gayi|mil gaya)\b|दिया|दिए|मिला|मिले|आया|आए|आ गया|आ गई|मिल गया|जमा/;
 const ORD_SET = /\btotal\b|\b(kar do|kardo|karo|set|change|update)\b|कुल|टोटल/;
 const ordMoneyWord = str => /\badvance\b/.test(str);
 function ordMoneyNums(tk){      // the amounts in a sentence, leaving out an order number and a date
@@ -159,6 +163,191 @@ function ordMoneyAnswer(str, tk){
   const found = ordFind(str, tk), list = found.length ? found : ordStore().list.filter(o => o.advance>0);
   if (!list.length) return ordT('No advance is recorded.', 'Abhi koi advance darj nahi hai.');
   return list.map(o => ordName(o)+' ('+o.id+'): advance ₹'+o.advance).join('; ')+'.';
+}
+
+// ---- Payments: each buyer has terms (cash, 7, 15, 30 or 60 days). After delivery the app sets the reminder itself; sending stays with the owner ----
+const ORD_TERMS = [0, 7, 15, 30, 60];
+const ordTermsText = v => v===0 ? 'cash' : v+' days';
+const ORD_PAYWORD = /\bpayment\b|पेमेंट|भुगतान/;
+const ORD_TOTALWORD = /\b(bill|amount|rakam|keemat|price)\b|बिल|रकम|क़ीमत|कीमत|अमाउंट/;
+const ORD_TERMWORD = /\b(term|terms|udhaar|credit|cash|nakad)\b|टर्म|उधार|कैश|नकद|नक़द/;
+function ordPayKind(str){
+  if (ordMoneyWord(str)) return null;                    // "advance" has its own rules
+  if (ORD_TERMWORD.test(str) || (ORD_PAYWORD.test(str) && /\b(din|days?)\b/.test(str))) return 'terms';
+  if (ORD_TOTALWORD.test(str)) return 'total';
+  return ORD_PAYWORD.test(str) && ORD_GOT.test(str) ? 'received' : null;
+}
+function ordTermsSaid(str, tk){      // only the five terms are accepted; anything else is asked for again
+  if (/\b(cash|nakad)\b|कैश|नकद|नक़द/.test(str)) return 0;
+  const nums = ordMoneyNums(tk);
+  return nums.length===1 && ORD_TERMS.includes(nums[0]) ? nums[0] : null;
+}
+function ordPayChange(kind, tk, o){
+  const str = tk.join(' '), nums = ordMoneyNums(tk);
+  if (kind==='terms'){ const v = ordTermsSaid(str, tk); return v===null || v===o.terms ? null : {field:'terms', old:o.terms, nw:v}; }
+  if (kind==='total') return nums.length===1 && nums[0]!==o.total ? {field:'total', old:o.total, nw:nums[0]} : null;
+  if (nums.length===1) return {field:'advance', old:o.advance, nw:o.advance+nums[0], add:true};
+  return !nums.length && o.total>o.advance ? {field:'advance', old:o.advance, nw:o.total} : null;     // "payment aa gaya": the whole balance
+}
+function ordPayHelp(kind){
+  if (kind==='terms') return ordT('Say one payment term: cash, 7, 15, 30 or 60 days.', 'Payment term boliye: cash, 7, 15, 30 ya 60 din.');
+  if (kind==='total') return ordT('Say one amount, as "order amount 60000".', 'Ek rakam boliye, jaise "order ka amount 60000".');
+  return ordT('Say the amount received. For "payment received" in full, the order total must be set first.', 'Mili hui rakam boliye. Poora "payment aa gaya" ke liye pehle order ka amount darj karein.');
+}
+const ordBalance = o => Math.max(0, o.total - o.advance);
+const ordPayTag = o => 'pay:'+o.rowId;
+const ordPayDay = o => ordAdd(o.deliveredOn || ordToday(), o.terms);
+function ordPaySync(o){       // keeps exactly one open payment reminder per delivered, unpaid order, and returns what to say about it
+  const had = db.tasks.some(t => t.qid===ordPayTag(o) && !t.done);
+  db.tasks = db.tasks.filter(t => !(t.qid===ordPayTag(o) && !t.done));
+  if (o.status!=='Delivered') return '';
+  if (!o.total) return ordT(' Say the order amount, then I can set the payment reminder.', ' Order ka amount batayiye, tab payment reminder lagega.');
+  if (!ordBalance(o)) return had ? ordT(' Fully paid, so the payment reminder is closed.', ' Poora payment ho gaya, reminder band kar diya.') : '';
+  if (o.terms==='') return ordT(' Balance ₹'+ordBalance(o)+'. Say the payment term: cash, 7, 15, 30 or 60 days.', ' Baaki ₹'+ordBalance(o)+'. Payment term boliye: cash, 7, 15, 30 ya 60 din.');
+  const day = ordPayDay(o), [y,m,d] = day.split('-').map(Number);
+  addReminderTask({task:'Payment ₹'+ordBalance(o)+' · '+o.buyer+' · '+o.id+' ('+ordTermsText(o.terms)+')', due:new Date(y, m-1, d, ORD_REMIND_HOUR).toISOString(), repeat:''}, 'Payment', ordPayTag(o));
+  ORD.note = {id:o.id, text:ordPayText(o)};
+  return ordT(' Balance ₹'+ordBalance(o)+'. Payment reminder set for '+ordFmt(day)+'; the message draft is on the screen.', ' Baaki ₹'+ordBalance(o)+'. Payment reminder '+ordFmt(day)+' ko laga diya; message ka draft screen par hai.');
+}
+function ordPayText(o){
+  const when = o.terms==='' || !o.deliveredOn ? '' : o.terms===0 ? '\nPayment delivery par cash tha.' : '\nPayment ki tarikh: '+ordFmt(ordPayDay(o))+'.';
+  return 'Namaste '+o.buyer+' ji,\nOrder '+o.id+' ('+o.qty+' '+o.colour.toLowerCase()+' '+o.item.toLowerCase()+') ka ₹'+ordBalance(o)+' payment baaki hai.'+when+'\nDhanyavaad.';
+}
+const ORD_PAYASK = str => ORD_PAYWORD.test(str) && /\b(baaki|baki|pending|kiska|kisne|kaun|due|late)\b|बाकी|बाक़ी|किसका|किसने|कौन/.test(str);
+function ordPayAnswer(){
+  const today = ordToday(), due = ordStore().list.filter(o => o.status==='Delivered' && ordBalance(o)>0);
+  if (!due.length) return ordT('No payment is pending on delivered orders with a recorded amount.', 'Delivered orders mein, jinka amount darj hai, koi payment baaki nahi hai.');
+  const line = o => o.buyer+' ('+o.id+') ₹'+ordBalance(o)+(o.terms==='' ? ordT(', term not set', ', term darj nahi') : ', '+ordFmt(ordPayDay(o))+(ordPayDay(o)<today ? ordT(', overdue', ', tarikh nikal gayi') : ''));
+  return ordT('Payments pending: ', 'Baaki payment: ')+due.map(line).join('; ')+ordT('. Total ₹', '. Kul ₹')+due.reduce((sum,o) => sum+ordBalance(o), 0)+'.';
+}
+
+// ---- Vendors: what the owner has to pay. Bills live in the "Vendor bills" tracker; every entry waits for yes ----
+const VEN_TITLE = 'Vendor bills';
+const VEN_COLS = [['Vendor','title'], ['Amount (₹)','number'], ['Paid (₹)','number'], ['Bill date','date'], ['Pay by','date'], ['Payment terms','text']];
+const VEN_WORD = /\b(vendor|vendors|supplier|suppliers)\b|वेंडर|वेन्डर|सप्लायर|विक्रेता/;
+const VEN_PAID = /\b(diya|diye|de diya|kar diya|paid|chuka|chukaya|bheja)\b|दिया|दिए|चुका|भेजा/;
+const VEN_ASK = /\b(baaki|baki|pending|kisko|kis|kaun|kitna|dena hai|due|late)\b|बाकी|बाक़ी|किसको|किस|कौन|कितना|देना है/;
+const venTrk = () => (db.dbs||[]).find(d => d.title===VEN_TITLE);
+function venList(){
+  const d = venTrk(); if (!d) return [];
+  const col = n => (d.props.find(p => p.name===n)||{}).id;
+  return d.rows.map((r,k) => ({id:'BILL-'+(201+k), rowId:r.id, vendor:String(r.vals[col('Vendor')]||'').trim(), amount:parseInt(r.vals[col('Amount (₹)')],10)||0,
+    paid:parseInt(r.vals[col('Paid (₹)')],10)||0, billDate:String(r.vals[col('Bill date')]||''), payBy:String(r.vals[col('Pay by')]||'')})).filter(b => b.vendor && b.amount>0);
+}
+const venBalance = b => Math.max(0, b.amount - b.paid);
+const venOpen = () => venList().filter(b => venBalance(b)>0).sort((a,b) => a.payBy<b.payBy?-1:1);
+const venBook = () => { const o = ordStore(); return o.venTerms = o.venTerms || {}; };
+const venKnown = str => [...new Set(venList().map(b => b.vendor))].sort((a,b) => b.length-a.length).find(n => (' '+str+' ').includes(' '+n.toLowerCase()+' ')) || null;
+const venAbout = str => VEN_WORD.test(str) || !!venKnown(str);
+function venSaid(tk){        // amounts and the term are told apart: a number followed by "din" is the term
+  const str = tk.join(' '), d = ordDate(tk), rest = tk.map((w,i) => d && i>=d.i && i<d.j ? '_' : w), nums = ordNums(rest).filter(n => n.v>0);
+  const days = nums.filter(n => /^(din|days?)$/.test(rest[n.j]||'') || /^दिन/.test(rest[n.j]||''));
+  const amounts = nums.filter(n => !days.includes(n)).map(n => n.v);
+  const terms = /\b(cash|nakad)\b|कैश|नकद|नक़द/.test(str) ? 0 : days.length===1 && ORD_TERMS.includes(days[0].v) ? days[0].v : null;
+  return {amounts, terms, badTerm:days.length>0 && terms===null, date:d ? d.iso : null};
+}
+function venName(str, tk, asked){
+  const known = venKnown(str); if (known) return known;
+  const skip = /^(vendor|vendors|supplier|suppliers|वेंडर|वेन्डर|सप्लायर|naya|new|ka|ke|ki|ko|se|ne|bill|बिल|hai|है|ji|naam)$/;
+  if (asked){ const words = tk.filter(w => !skip.test(w)).slice(0, 4); return words.length ? ordTitle(words.join(' ')) : null; }
+  const at = tk.findIndex(w => VEN_WORD.test(w)); if (at<0) return null;
+  const words = [];
+  for (let i = at+1; i < tk.length && words.length<4; i++){
+    if (/^(ka|ke|ki|ko|se|ne|bill|बिल|payment|पेमेंट)$/.test(tk[i]) || ordNums([tk[i]]).length) break;
+    if (!skip.test(tk[i])) words.push(tk[i]);
+  }
+  return words.length ? ordTitle(words.join(' ')) : null;
+}
+const venDraftText = n => n.vendor+', ₹'+n.amount+', '+ordTermsText(n.terms)+', bill '+ordFmt(n.billDate)+', '+ordT('pay by ', 'payment tarikh ')+ordFmt(ordAdd(n.billDate, n.terms));
+function venDraftNext(draft){
+  if (draft.vendor && draft.terms===undefined && venBook()[draft.vendor.toLowerCase()]!==undefined) draft.terms = venBook()[draft.vendor.toLowerCase()];
+  const asks = {vendor:ordT('What is the vendor name?', 'Vendor ka naam boliye.'), amount:ordT('What is the bill amount?', 'Bill ki rakam boliye.'), terms:ordPayHelp('terms')};
+  const missing = Object.keys(asks).find(k => draft[k]===undefined || draft[k]===null);
+  if (missing){ ORD.ven = {draft, asked:missing}; return asks[missing]; }
+  ORD.ven = {add:draft};
+  return ordT('New vendor bill: '+venDraftText(draft)+'. Save it?', 'Naya vendor bill: '+venDraftText(draft)+'. Save kar doon?');
+}
+function venSync(bill){      // one open reminder per unpaid bill, on its pay-by day
+  db.tasks = db.tasks.filter(t => !(t.qid==='ven:'+bill.rowId && !t.done));
+  if (!venBalance(bill)) return;
+  const [y,m,d] = bill.payBy.split('-').map(Number);
+  addReminderTask({task:'Vendor payment ₹'+venBalance(bill)+' · '+bill.vendor+' · '+bill.id, due:new Date(y, m-1, d, ORD_REMIND_HOUR).toISOString(), repeat:''}, 'Vendor', 'ven:'+bill.rowId);
+}
+function venAdd(n){
+  let d = venTrk();
+  if (!d){ d = {id:uid(), title:VEN_TITLE, props:VEN_COLS.map(c => mkProp(c[0], c[1])), rows:[], views:[{id:uid(), name:'Table', type:'table', filters:[], sort:{p:'',dir:'asc'}, group:'', dateP:''}]}; db.dbs = db.dbs || []; db.dbs.push(d); }
+  const col = name => d.props.find(p => p.name===name).id;
+  wsRowAdd(d, {[col('Vendor')]:n.vendor, [col('Amount (₹)')]:n.amount, [col('Bill date')]:n.billDate, [col('Pay by')]:ordAdd(n.billDate, n.terms), [col('Payment terms')]:ordTermsText(n.terms)});
+  venBook()[n.vendor.toLowerCase()] = n.terms;
+  const bill = venList().at(-1); venSync(bill); save();
+  return bill;
+}
+function venPay(bill, amount){
+  const d = venTrk(), row = d.rows.find(r => r.id===bill.rowId);
+  let col = d.props.find(p => p.name==='Paid (₹)'); row.vals[col.id] = bill.paid + amount;
+  const now = venList().find(b => b.rowId===bill.rowId); venSync(now); save();
+  return now;
+}
+function venDues(){
+  const today = ordToday(), open = venOpen();
+  if (!open.length) return ordT('Nothing is pending to any vendor.', 'Kisi vendor ka payment baaki nahi hai.');
+  return ordT('To pay: ', 'Dena hai: ')+open.map(b => b.vendor+' ('+b.id+') ₹'+venBalance(b)+', '+ordFmt(b.payBy)+(b.payBy<today ? ordT(', overdue', ', tarikh nikal gayi') : '')).join('; ')+ordT('. Total ₹', '. Kul ₹')+open.reduce((sum,b) => sum+venBalance(b), 0)+'.';
+}
+function venTurn(str, tk){       // while a new bill is being filled in, or a bill or payment waits for yes
+  const v = ORD.ven, said = venSaid(tk), no = tk.some(w => ORD_NO.test(w)), yes = tk.some(w => ORD_YES.test(w)) || /\bkar do\b|कर दो/.test(str);
+  if (v.draft){
+    if (no){ ORD.ven = null; return ordT('Okay, dropped. Nothing was saved.', 'Theek hai, chhod diya. Kuch save nahi hua.'); }
+    const next = {...v.draft};
+    if (v.asked==='vendor') next.vendor = venName(str, tk, true);
+    if (v.asked==='amount' && said.amounts.length===1) next.amount = said.amounts[0];
+    if (said.terms!==null) next.terms = said.terms;
+    return venDraftNext(next);
+  }
+  if (v.add && (said.amounts.length===1 || said.terms!==null)){      // a correction before saving
+    return venDraftNext({...v.add, ...(said.amounts.length===1 ? {amount:said.amounts[0]} : {}), ...(said.terms!==null ? {terms:said.terms} : {})});
+  }
+  if (v.pay && said.amounts.length===1){
+    const bill = venList().find(b => b.rowId===v.pay.rowId);
+    if (said.amounts[0]>venBalance(bill)) return ordT('That is more than the balance ₹'+venBalance(bill)+'.', 'Yeh baaki ₹'+venBalance(bill)+' se zyada hai.');
+    ORD.ven = {pay:{...v.pay, amount:said.amounts[0]}}; return venPayProposal(bill, said.amounts[0]);
+  }
+  if (no){ ORD.ven = null; return ordT('Cancelled. Nothing was saved.', 'Cancel kar diya. Kuch save nahi hua.'); }
+  if (!yes) return ordT('Say yes to save, or no to cancel.', 'Save ke liye haan, ya cancel ke liye nahi boliye.');
+  ORD.ven = null;
+  if (v.add){ const bill = venAdd(v.add); return ordT('Saved. '+bill.id+', '+bill.vendor+' ₹'+bill.amount+'. Payment reminder set for '+ordFmt(bill.payBy)+'.', 'Save ho gaya. '+bill.id+', '+bill.vendor+' ₹'+bill.amount+'. Payment reminder '+ordFmt(bill.payBy)+' ko laga diya.'); }
+  const now = venPay(venList().find(b => b.rowId===v.pay.rowId), v.pay.amount);
+  return venBalance(now) ? ordT('Saved. Balance ₹'+venBalance(now)+' to '+now.vendor+'; the reminder stays on '+ordFmt(now.payBy)+'.', 'Save ho gaya. '+now.vendor+' ka baaki ₹'+venBalance(now)+'; reminder '+ordFmt(now.payBy)+' ka hi rahega.')
+    : ordT('Saved. '+now.vendor+' is fully paid, so the reminder is closed.', 'Save ho gaya. '+now.vendor+' ka poora payment ho gaya, reminder band kar diya.');
+}
+const venPayProposal = (bill, amount) => ordT('Payment to '+bill.vendor+', '+bill.id+': ₹'+amount+'. Balance will be ₹'+(venBalance(bill)-amount)+'. Save it?', bill.vendor+' ko payment, '+bill.id+': ₹'+amount+'. Baaki ₹'+(venBalance(bill)-amount)+' rahega. Save kar doon?');
+function venHandle(str, tk){
+  const said = venSaid(tk), isBill = /\bbill\b|बिल/.test(str), payWord = ORD_PAYWORD.test(str) || /\b(paise|paisa)\b|पैसे|पैसा/.test(str);
+  if (VEN_ASK.test(str) && !said.amounts.length) return venDues();
+  if (said.badTerm) return ordPayHelp('terms');
+  if (VEN_PAID.test(str) && (payWord || said.amounts.length) && !/\bnaya\b|नया/.test(str) && (!isBill || /\b(chuka|paid)\b|चुका/.test(str) || payWord)){
+    const name = venKnown(str), bills = venOpen().filter(b => !name || b.vendor===name), picked = bills.filter(b => str.includes(b.id.toLowerCase().replace('-',' ')));
+    const list = picked.length ? picked : bills;
+    if (!name && list.length!==1) return ordT('Which vendor? Say the name.', 'Kaunse vendor ko? Naam boliye.');
+    if (!list.length) return ordT('No unpaid bill for '+(name||'that vendor')+'.', (name||'Us vendor')+' ka koi bill baaki nahi hai.');
+    if (list.length>1) return ordT('There are '+list.length+' unpaid bills: '+list.map(b => b.id+' ₹'+venBalance(b)).join(', ')+'. Say it again with the bill number.', list.length+' bill baaki hain: '+list.map(b => b.id+' ₹'+venBalance(b)).join(', ')+'. Bill number ke saath dobara boliye.');
+    const bill = list[0], bare = tk.join(' ').replace(/\bbill \d{3}\b/g,'bill'), amounts = venSaid(bare.split(' ')).amounts;
+    if (amounts.length>1) return ordT('Say one amount.', 'Ek hi rakam boliye.');
+    const amount = amounts.length ? amounts[0] : venBalance(bill);      // no amount said: the whole balance, read back before saving
+    if (amount>venBalance(bill)) return ordT('That is more than the balance ₹'+venBalance(bill)+'.', 'Yeh baaki ₹'+venBalance(bill)+' se zyada hai.');
+    ORD.ven = {pay:{rowId:bill.rowId, amount}}; return venPayProposal(bill, amount);
+  }
+  if (isBill || /\bnaya\b|नया/.test(str)){
+    const draft = {billDate:said.date && said.date<=ordToday() ? said.date : ordToday()};
+    const name = venName(str, tk, false); if (name) draft.vendor = name;
+    if (said.amounts.length===1) draft.amount = said.amounts[0];
+    if (said.terms!==null) draft.terms = said.terms;
+    return venDraftNext(draft);
+  }
+  return ordT('For vendors say: "vendor Gupta Traders bill 25000, 30 days", "Gupta Traders payment 10000 paid", or "which vendor do I have to pay".', 'Vendor ke liye boliye: "vendor Gupta Traders ka 25000 ka bill, 30 din", "Gupta Traders ko 10000 payment diya", ya "kis vendor ko payment dena hai".');
+}
+function venCard(){
+  const open = venOpen();
+  return open.length ? '<div class="card"><h3>Vendor payments to make</h3>'+open.map(b => '<div class="row"><span>'+esc(b.vendor)+' · '+b.id+' · ₹'+venBalance(b)+' · pay by '+ordFmt(b.payBy)+(b.payBy<ordToday()?' · overdue':'')+'</span></div>').join('')+'</div>' : '';
 }
 
 // ---- "what is late?" and "how much work is left?" ----
@@ -190,6 +379,8 @@ function ordProposal(o, ch){
 }
 function ordReadChanges(tk, o, wantDate){     // finds the new quantity, date or status in what was said
   if (ordMoneyWord(tk.join(' '))){ const m = ordMoneyChange(tk, o); return m && m.nw!==m.old ? [m] : []; }
+  const kind = ordPayKind(tk.join(' '));
+  if (kind){ const c = ordPayChange(kind, tk, o); return c ? [c] : []; }
   const status = ordStatusOf(tk.join(' '));   // a status sentence changes only the status: an order number in it is not a quantity
   if (status) return status===o.status ? [] : [{field:'status', old:o.status, nw:status}];
   const ch = [], d = ordDate(tk), kw = tk.some(w => /^(delivery|dispatch|due|date|tarikh|deliver|bhejna)$/.test(w));
@@ -216,9 +407,19 @@ function ordDueAnswer(tk){
 }
 function ordApply(o, ch, undone){            // the order and its history entries are written together
   const st = ordStore(), t = Date.now(), g = uid();
+  const before = o.status;
   if (undone) st.hist.forEach(h => { if (undone.includes(h.id)) h.undone = true; });     // so the next undo goes one step further back
   ch.forEach(c => { st.hist.unshift({id:uid(), oid:o.id, name:ordName(o), field:c.field, old:c.old, nw:c.nw, t, g, undo:!!undone}); o[c.field] = c.nw; });
-  ordPush(o); st.hist = st.hist.slice(0, 200); save(); if (typeof flash==='function') flash('Saved: '+ordName(o)+', quantity '+o.qty);
+  if (o.status!==before) o.deliveredOn = o.status==='Delivered' ? ordToday() : '';
+  ordPush(o); st.hist = st.hist.slice(0, 200);
+  const touched = ch.some(c => ['status','advance','total','terms'].includes(c.field));
+  let extra = '';
+  if (touched){
+    extra = ordPaySync(o);
+    if (ch.some(c => c.field==='terms')) ordStore().list.filter(x => x.id!==o.id && x.buyer.toLowerCase()===o.buyer.toLowerCase()).forEach(ordPaySync);     // the term is the buyer's
+  }
+  save(); if (typeof flash==='function') flash('Saved: '+ordName(o)+', quantity '+o.qty);
+  return extra;
 }
 // "dobara boliye": the last reply again. It changes nothing, so a waiting change stays waiting.
 function ordRepeat(str){
@@ -295,8 +496,8 @@ function ordNewOrder(str, tk){       // the conversation while a new order is be
 // ---- Help: the spoken list of what can be said ----
 const ORD_HELP = /\b(help|madad|kya kya bol|what can i say)\b|मदद|kya kya (बोल|bol)/;     // "क्या" is already turned into "kya"
 function ordHelp(){
-  return ordT('You can say: change navy uniform from 120 to 150. New order. Metro order delivered. Metro advance 5000 received. What is due tomorrow. Today summary. Make a WhatsApp message for Metro. Set a reminder for Metro tomorrow. What changed. Undo. Say again.',
-    'Aap bol sakte hain: navy uniform ki quantity 150 kar do. Naya order. Metro ka order bhej diya. Metro ne 5000 advance diya. Kal kya bhejna hai. Aaj ka hisaab. Metro ke liye WhatsApp message banao. Metro ka kal reminder lagao. Kya badla. Wapas karo. Phir se boliye.');
+  return ordT('You can say: change navy uniform from 120 to 150. Metro order amount 60000. Metro payment term 30 days. Whose payment is pending. Vendor Gupta Traders bill 25000, 30 days. Which vendor do I have to pay. New order. Metro order delivered. Metro advance 5000 received. What is due tomorrow. Today summary. Make a WhatsApp message for Metro. Set a reminder for Metro tomorrow. What changed. Undo. Say again.',
+    'Aap bol sakte hain: navy uniform ki quantity 150 kar do. Metro ka amount 60000. Metro ka payment term 30 din. Kiska payment baaki hai. Vendor Gupta Traders ka 25000 ka bill, 30 din. Kis vendor ko payment dena hai. Naya order. Metro ka order bhej diya. Metro ne 5000 advance diya. Kal kya bhejna hai. Aaj ka hisaab. Metro ke liye WhatsApp message banao. Metro ka kal reminder lagao. Kya badla. Wapas karo. Phir se boliye.');
 }
 
 // ---- "aaj ka hisaab": what needs attention today ----
@@ -308,7 +509,8 @@ function ordTodayReport(){
   const advance = all.reduce((sum,o) => sum+o.advance, 0);
   return [part('To send today', 'Aaj bhejna hai', open.filter(o => o.due===today)), part('Late', 'Late', open.filter(o => o.due<today)),
     part('Ready to send', 'Bhejne ke liye ready', open.filter(o => o.status==='Ready')),
-    ordT('Advance recorded on all orders: ₹'+advance+'.', 'Sab orders par darj advance: ₹'+advance+'.')].join(' ');
+    ordT('Advance recorded on all orders: ₹'+advance+'.', 'Sab orders par darj advance: ₹'+advance+'.'),
+    venOpen().some(b => b.payBy<=today) ? ordT('Vendor payments due by today: ', 'Aaj tak vendor ko dena hai: ')+venOpen().filter(b => b.payBy<=today).map(b => b.vendor+' ₹'+venBalance(b)).join('; ')+'.' : ''].join(' ').trim();
 }
 
 // ---- Which one order is meant? Used by the message and the reminder: with two matches the app asks, it does not pick ----
@@ -332,7 +534,9 @@ function ordMessageText(o){
 const ordWaLink = text => 'https://wa.me/?text='+encodeURIComponent(text);
 function ordMakeMessage(str, tk){
   const one = ordOne(str, tk); if (one.reply) return one.reply;
-  ORD.note = {id:one.order.id, text:ordMessageText(one.order)};
+  const wantsPay = ORD_PAYWORD.test(str);
+  if (wantsPay && !ordBalance(one.order)) return ordT('No balance is recorded for '+one.order.id+'. Set the order amount first.', one.order.id+' par koi baaki rakam darj nahi hai. Pehle order ka amount darj karein.');
+  ORD.note = {id:one.order.id, text:wantsPay ? ordPayText(one.order) : ordMessageText(one.order)};
   return ordT('The message for '+one.order.buyer+' is ready on the screen. Nothing has been sent. Check it, then send it yourself.', one.order.buyer+' ka message screen par taiyar hai. Kuch bheja nahi gaya hai. Padhkar aap khud bhejiye.');
 }
 
@@ -374,6 +578,8 @@ function ordHandle(text){
   const again = ordRepeat(str) || ordHistAnswer(str, tk) || (ORD_HELP.test(str) ? ordHelp() : null);
   if (again) return again;
   if (ORD.draft || (ORD.pending && ORD.pending.add)) return ordNewOrder(str, tk);
+  if (ORD.ven) return venTurn(str, tk);
+  if (!ORD.pending && !ORD.draft && !ORD.ask && venAbout(str)) return venHandle(str, tk);
   if (ORD.pending && ORD.pending.remind) return ordReminderTurn(str, tk);
   // 1) waiting for which order
   if (ORD.ask){
@@ -396,6 +602,12 @@ function ordHandle(text){
       if (amounts.length!==1) return ordMoneyHelp();
       ORD.pending = {id:o.id, ch:[{...pay, nw:pay.add ? pay.old+amounts[0] : amounts[0]}]}; return ordProposal(o, ORD.pending.ch);
     }
+    const money = ORD.pending.ch.find(c => c.field==='total' || c.field==='terms');
+    if ((hasVal || ordTermsSaid(str, tk)===0) && money){      // a corrected amount or term must never become a quantity
+      const v = money.field==='terms' ? ordTermsSaid(str, tk) : (ordMoneyNums(tk).length===1 ? ordMoneyNums(tk)[0] : null);
+      if (v===null) return ordPayHelp(money.field);
+      ORD.pending = {id:o.id, ch:[{...money, nw:v}]}; return ordProposal(o, ORD.pending.ch);
+    }
     if (hasVal){      // a correction: "nahi, 140" or "24 November"
       const ch = ORD.pending.ch.map(c => ({...c})), q = ch.find(c => c.field==='qty'), dt = ch.find(c => c.field==='due');
       const rest = tk.map((w,i) => d && i>=d.i && i<d.j ? '_' : w), n = ordNums(rest);
@@ -403,25 +615,26 @@ function ordHandle(text){
       else if (n.length){ if (q) q.nw = n[n.length-1].v; else if (dt && n[0].v>=1 && n[0].v<=31 && !d){ const [y,m] = ordToday().split('-').map(Number); dt.nw = y+'-'+String(m).padStart(2,'0')+'-'+String(n[0].v).padStart(2,'0'); } else ch.push({field:'qty', old:o.qty, nw:n[n.length-1].v}); }
       ORD.pending = {id:o.id, ch}; return ordProposal(o, ch);
     }
-    if (yes && !no){ const p = ORD.pending; ORD.pending = null; ordApply(o, p.ch, p.undo); return ordT('Saved. '+ordName(o)+': '+p.ch.map(ordNowIs).join(', ')+'.', 'Save ho gaya. '+ordName(o)+': '+p.ch.map(ordNowIs).join(', ')+'.'); }
+    if (yes && !no){ const p = ORD.pending; ORD.pending = null; const extra = ordApply(o, p.ch, p.undo) || ''; return ordT('Saved. '+ordName(o)+': '+p.ch.map(ordNowIs).join(', ')+'.'+extra, 'Save ho gaya. '+ordName(o)+': '+p.ch.map(ordNowIs).join(', ')+'.'+extra); }
     return ordT('Say yes to save, no to cancel, or give the new value.', 'Save ke liye haan, cancel ke liye nahi, ya naya value boliye.');
   }
   // 3) a new request
+  if (ORD_PAYASK(str) && !ORD_MSG.test(str)) return ordPayAnswer();
   const extra = ordExtra(str, tk);
   if (extra) return extra;
   if (ordWantsNew(str)) return ordDraftNext(ordDraftRead(str, tk, null));
   if (!nums.length && !d && /\b(wapas|vapas|undo)\b/.test(str)) return ordUndo(str, tk);
   if (tk.some(w => ORD_YES.test(w)) && tk.length<=3 && !nums.length) return ordT('There is no change waiting to be saved.', 'Abhi save karne ke liye koi badlav nahi hai.');
-  const money = ordMoneyWord(str);
+  const money = ordMoneyWord(str), payKind = ordPayKind(str);
   if (money && !ordMoneyMode(str) && /\b(kitna|kitne|how much|what|kya)\b|कितना/.test(str)) return ordMoneyAnswer(str, tk);
-  const isChange = money || !!ordStatusOf(str) || (tk.includes('from') && tk.includes('to') && nums.length>0) || (nums.length && tk.includes('to') && tk.includes('make')) || tk.includes('jagah') || (nums.length && tk.some(w => /^(kar|karo|kardo|kijiye|badal|badlo|change|update|set)$/.test(w))) || (d && tk.some(w => /^(delivery|date|tarikh)$/.test(w)) && tk.some(w => /^(kar|karo|kijiye|badal|badlo|change|update)$/.test(w)));
+  const isChange = money || !!payKind || !!ordStatusOf(str) || (tk.includes('from') && tk.includes('to') && nums.length>0) || (nums.length && tk.includes('to') && tk.includes('make')) || tk.includes('jagah') || (nums.length && tk.some(w => /^(kar|karo|kardo|kijiye|badal|badlo|change|update|set)$/.test(w))) || (d && tk.some(w => /^(delivery|date|tarikh)$/.test(w)) && tk.some(w => /^(kar|karo|kijiye|badal|badlo|change|update)$/.test(w)));
   if (!isChange && !d && (ORD_LATE.test(str) || ORD_LEFT.test(str))) return ordSummary(str);
   if (!isChange && tk.some(w => ORD_QW.test(w))) return ordDueAnswer(tk);
   const found = ordFind(str, tk);
   if (!found.length) return ordT('I could not find that order. Say the buyer name, for example Sharma or Metro.', 'Wo order nahi mila. Buyer ka naam boliye, jaise Sharma ya Metro.');
   if (found.length > 1){ ORD.ask = {ids:found.map(o=>o.id), tk}; return ordT(found[0].buyer+' has '+found.length+' orders: '+found.map(o => o.colour.toLowerCase()+' '+o.item.toLowerCase()+' ('+o.id+')').join(' and ')+'. Which one?', found[0].buyer+' ke '+found.length+' order hain: '+found.map(o => o.colour.toLowerCase()+' '+o.item.toLowerCase()+' ('+o.id+')').join(' aur ')+'. Kaun sa?'); }
   const o = found[0], ch = ordReadChanges(tk, o, false);
-  if (!ch.length) return money ? ordMoneyHelp() : ordT('What should change on '+o.id+'? Say the new quantity or date.', o.id+' mein kya badalna hai? Naya quantity ya date boliye.');
+  if (!ch.length) return payKind ? ordPayHelp(payKind) : money ? ordMoneyHelp() : ordT('What should change on '+o.id+'? Say the new quantity or date.', o.id+' mein kya badalna hai? Naya quantity ya date boliye.');
   ORD.pending = {id:o.id, ch}; return ordProposal(o, ch);
 }
 
@@ -516,6 +729,7 @@ function ordVoiceCard(){
     (ORD.on && ORD.state==='listening'?'<meter id="orlevel" min="0" max="1" value="0" aria-label="Microphone level" style="width:100%;height:18px;margin-top:8px"></meter><div class="sub" style="margin:4px 0 8px" id="ornote">'+esc(ordMicNote(0, false, 0))+'</div><button class="chip" data-or="done">I have finished</button><div class="sub" style="margin:6px 0 0">Your words appear under “Heard” after you finish, not while you speak.</div>':'')+
     (ORD.heard?'<div class="sub" style="margin:4px 0 0">Heard: <b>'+esc(ORD.heard)+'</b></div>':'')+'</div>'+
     (p&&(po||p.add||p.remind)?'<div class="card" style="border-color:var(--accent,#7a5af8)"><h3>Waiting for your answer</h3><div>'+esc(p.remind ? (p.remind.date ? ordRemindProposal(p.remind) : p.remind.task) : p.add ? ordDraftText(p.add) : ordProposal(po, p.ch))+'</div><div class="add" style="margin-top:8px"><button class="chip" data-or="yes">Yes, save</button><button class="chip" data-or="no">Cancel</button></div></div>':'')+
+    (ORD.ven&&(ORD.ven.add||ORD.ven.pay)?'<div class="card" style="border-color:var(--accent,#7a5af8)"><h3>Waiting for your answer</h3><div>'+esc(ORD.ven.add ? 'Vendor bill: '+venDraftText(ORD.ven.add) : venPayProposal(venList().find(b => b.rowId===ORD.ven.pay.rowId), ORD.ven.pay.amount))+'</div><div class="add" style="margin-top:8px"><button class="chip" data-or="yes">Yes, save</button><button class="chip" data-or="no">Cancel</button></div></div>':'')+venCard()+
     (ORD.note?'<div class="card"><h3>WhatsApp message draft</h3><div class="sub" style="margin:0 0 8px">Not sent. The button opens WhatsApp with this text; you choose the contact and press send.</div><div style="white-space:pre-wrap">'+esc(ORD.note.text)+'</div><div class="add" style="margin-top:8px"><a class="chip" target="_blank" rel="noopener" href="'+esc(ordWaLink(ORD.note.text))+'">Open in WhatsApp</a><button class="chip" data-or="copy">Copy text</button><button class="chip" data-or="hidenote">Close</button></div></div>':'')+
     (ORD.ask?'<div class="card"><h3>Which order?</h3><div>Say the colour or the order number.</div></div>':'')+
     (ORD.log.length?'<div class="card"><h3>Conversation</h3>'+ORD.log.slice(-8).map(m => '<div class="row"><span><b>'+(m.who==='you'?'You':'App')+':</b> '+esc(m.t)+'</span></div>').join('')+'</div>':'')+
@@ -534,7 +748,7 @@ document.addEventListener('click', e => {
     case 'no': ordSend('cancel'); break;
     case 'copy': if (ORD.note && navigator.clipboard) navigator.clipboard.writeText(ORD.note.text).then(() => flash('Message copied')).catch(() => flash('Could not copy. Select the text and copy it.')); break;
     case 'hidenote': ORD.note = null; render(); break;
-    case 'seed': ordSeed(); ORD.pending = ORD.ask = ORD.draft = ORD.note = null; ORD.log = []; render(); break;
+    case 'seed': ordSeed(); ORD.pending = ORD.ask = ORD.draft = ORD.note = ORD.ven = null; ORD.log = []; render(); break;
   }
 });
 document.addEventListener('input', e => { if (e.target.id==='ortext') ORD.text = e.target.value; });
