@@ -3,19 +3,19 @@
 // Speech to text runs on this device. Replies are spoken with Google's online Hindi voice when the browser has it (the reply text goes to Google), else a system voice or the Voice module.
 // The logic (ordHandle) is separate from the microphone, so the same code runs from the typed test box.
 MODS.orders = true;
-const ORD = {on:false, state:'idle', pending:null, ask:null, log:[], heard:'', text:'', idle:0, stream:null, ctx:null, an:null, thr:0.02, busy:false};
+const ORD = {on:false, state:'idle', pending:null, ask:null, draft:null, note:null, log:[], heard:'', text:'', idle:0, stream:null, ctx:null, an:null, thr:0.02, busy:false};
 const ordTrk = () => (db.dbs||[]).find(d => d.title==='Customer orders');
 const ORD_AL = {sharma:['sharma','शर्मा'], metro:['metro','मेट्रो'], uniform:['uniform','यूनिफॉर्म','यूनिफार्म','यूनीफॉर्म'], shirt:['shirt','शर्ट','कमीज'], navy:['navy','नेवी','नीला','blue','नेवी ब्लू'], grey:['grey','gray','ग्रे','स्लेटी','धूसर'], white:['white','सफेद','सफ़ेद','वाइट','safed']};
 const ordAl = v => { const w = String(v||'').toLowerCase().trim(), ws = w.split(/\s+/)[0]; return Array.from(new Set([w].concat(ORD_AL[w]||[], ORD_AL[ws]||[]).filter(Boolean))); };
 function ordPull(o){   // the order book is the "Customer orders" tracker; the voice screen reads and writes its rows
   const d = ordTrk(); if (!d) return; const pid = n => (d.props.find(p => p.name===n)||{}).id;
-  const P = {b:pid('Buyer'), i:pid('Item'), c:pid('Colour'), q:pid('Quantity'), d:pid('Due date')};
-  o.list = d.rows.map((r,k) => ({id:'ORD-'+(101+k), rowId:r.id, buyer:String(r.vals[P.b]||'').trim(), item:String(r.vals[P.i]||'').trim(), colour:String(r.vals[P.c]||'').trim(), qty:parseInt(r.vals[P.q],10), due:String(r.vals[P.d]||'')}))
+  const P = {b:pid('Buyer'), i:pid('Item'), c:pid('Colour'), q:pid('Quantity'), d:pid('Due date'), s:pid('Status'), a:pid('Advance (₹)')};
+  o.list = d.rows.map((r,k) => ({id:'ORD-'+(101+k), rowId:r.id, buyer:String(r.vals[P.b]||'').trim(), item:String(r.vals[P.i]||'').trim(), colour:String(r.vals[P.c]||'').trim(), qty:parseInt(r.vals[P.q],10), due:String(r.vals[P.d]||''), status:String(r.vals[P.s]||'New'), advance:parseInt(r.vals[P.a],10)||0}))
     .filter(x => x.buyer && x.qty>0 && /^\d{4}-\d{2}-\d{2}$/.test(x.due)).map(x => Object.assign(x, {al:{buyer:ordAl(x.buyer), item:ordAl(x.item), colour:ordAl(x.colour)}}));
 }
 function ordPush(o){
   const d = ordTrk(), r = d && d.rows.find(x => x.id===o.rowId); if (!r) return; const pid = n => (d.props.find(p => p.name===n)||{}).id;
-  r.vals[pid('Quantity')] = o.qty; r.vals[pid('Due date')] = o.due;
+  r.vals[pid('Quantity')] = o.qty; r.vals[pid('Due date')] = o.due; if (pid('Status')) r.vals[pid('Status')] = o.status; if (pid('Advance (₹)') && o.advance) r.vals[pid('Advance (₹)')] = o.advance; else if (pid('Advance (₹)')) delete r.vals[pid('Advance (₹)')];
 }
 const ordStore = () => { const o = db.orders = db.orders || {}; o.list = o.list || []; o.hist = o.hist || []; if (ordTrk()) ordPull(o); return o; };
 const ordLang = () => db.settings.ordLang || 'hinglish';
@@ -39,7 +39,7 @@ const ORD_NUMW = (() => {
   Object.assign(o, {paintees:35, painteis:35, chalees:40, pachaas:50, sattar:70, assi:80, nabbe:90, tees:30, bis:20});
   return o;
 })();
-const ORD_DEV = {'हाँ':'haan','हां':'haan','हा':'haan','जी':'ji','नहीं':'nahi','नही':'nahi','नहि':'nahi','कैंसल':'cancel','रद्द':'cancel','कल':'kal','परसों':'parso','परसो':'parso','आज':'aaj','जगह':'jagah','की':'ki','का':'ka','के':'ke','में':'mein','मे':'mein','कर':'kar','करो':'karo','कीजिए':'kijiye','सौ':'sau','हज़ार':'hazaar','हजार':'hazaar','ऑर्डर':'order','आर्डर':'order','ठीक':'theek','है':'hai','तारीख':'tarikh','तारीख़':'tarikh','डिलीवरी':'delivery','क्वांटिटी':'quantity','मात्रा':'quantity','क्या':'kya','कौन':'kaun','कौनसा':'kaunsa','कितना':'kitna','कितने':'kitne','भेजना':'bhejna','डिस्पैच':'dispatch','दिन':'din','बाद':'baad','को':'ko','तक':'tak','वाले':'wale','वाला':'wala','ऑल':'all','सही':'sahi','पक्का':'pakka','रुको':'ruko','रहने':'rehne','छोड़':'chhod','बदल':'badal','बदलो':'badlo','सेव':'save','ओके':'ok','ठीकहै':'theek','पिछला':'pichhla','वापस':'wapas','वापिस':'wapas','बदला':'badla','बदलाव':'badlav','हुआ':'hua','दोबारा':'dobara','दुबारा':'dobara','फिर':'phir','से':'se','बोलो':'bolo','बोलिए':'boliye','बोलिये':'boliye'};
+const ORD_DEV = {'हाँ':'haan','हां':'haan','हा':'haan','जी':'ji','नहीं':'nahi','नही':'nahi','नहि':'nahi','कैंसल':'cancel','रद्द':'cancel','कल':'kal','परसों':'parso','परसो':'parso','आज':'aaj','जगह':'jagah','की':'ki','का':'ka','के':'ke','में':'mein','मे':'mein','कर':'kar','करो':'karo','कीजिए':'kijiye','सौ':'sau','हज़ार':'hazaar','हजार':'hazaar','ऑर्डर':'order','आर्डर':'order','ठीक':'theek','है':'hai','तारीख':'tarikh','तारीख़':'tarikh','डिलीवरी':'delivery','क्वांटिटी':'quantity','मात्रा':'quantity','क्या':'kya','कौन':'kaun','कौनसा':'kaunsa','कितना':'kitna','कितने':'kitne','भेजना':'bhejna','डिस्पैच':'dispatch','दिन':'din','बाद':'baad','को':'ko','तक':'tak','वाले':'wale','वाला':'wala','ऑल':'all','सही':'sahi','पक्का':'pakka','रुको':'ruko','रहने':'rehne','छोड़':'chhod','बदल':'badal','बदलो':'badlo','सेव':'save','ओके':'ok','ठीकहै':'theek','पिछला':'pichhla','वापस':'wapas','वापिस':'wapas','बदला':'badla','बदलाव':'badlav','हुआ':'hua','दोबारा':'dobara','दुबारा':'dobara','फिर':'phir','एडवांस':'advance','ऐडवांस':'advance','एडवान्स':'advance','नया':'naya','नई':'nayi','लिए':'liye','से':'se','बोलो':'bolo','बोलिए':'boliye','बोलिये':'boliye'};
 function ordTok(text){
   let t = String(text||'').toLowerCase().replace(/[०-९]/g, c => '०१२३४५६७८९'.indexOf(c));
   t = t.replace(/[^\p{L}\p{M}\p{N}\s]/gu, ' ').replace(/(\d)\s+(?=\d{3}\b)/g, '$1');
@@ -131,15 +131,68 @@ function ordFind(str, tk){
 const ORD_YES = /^(haan|han|haa|ha|haanji|yes|yeah|yep|ok|okay|theek|thik|sahi|correct|confirm|save|pakka|ji)$/;
 const ORD_NO = /^(nahi|nahin|nai|no|nope|cancel|ruko|stop|rehne|chhod|chhodo|mat)$/;
 const ORD_QW = /^(kya|kaun|kaunse|kaunsa|which|what|kitne|kitna|due|dispatch|jana|jaana|bhejna|bhejne|deliver)$/;
+const ORD_FIELD = {qty:'quantity', due:'delivery', status:'status', advance:'advance'};
+const ordVal = (field, v) => field==='due' ? ordFmt(v) : field==='advance' ? '₹'+v : v;
+const ordBit = c => c.field==='new' ? ordT('new order added', 'naya order juda') : ORD_FIELD[c.field]+' '+ordVal(c.field, c.old)+ordT(' to ', ' se ')+ordVal(c.field, c.nw);
+const ordNowIs = c => ORD_FIELD[c.field]+ordT(' is now ', ' ab ')+ordVal(c.field, c.nw)+ordT('', ' hai');
+
+// ---- Advance money by voice. Money is never guessed: "received" adds, "total ... kar do" replaces, anything else is asked ----
+const ORD_GOT = /\b(diya|diye|mila|mile|aaya|aaye|aya|jama|received|paid)\b|दिया|दिए|मिला|मिले|आया|आए|जमा/;
+const ORD_SET = /\btotal\b|\b(kar do|kardo|karo|set|change|update)\b|कुल|टोटल/;
+const ordMoneyWord = str => /\badvance\b/.test(str);
+function ordMoneyNums(tk){      // the amounts in a sentence, leaving out an order number and a date
+  const str = tk.join(' ').replace(/\b(ord|order( number| no)?) ?\d{3}\b/g, 'order'), rest = str.split(' '), d = ordDate(rest);
+  return ordNums(rest.map((w,i) => d && i>=d.i && i<d.j ? '_' : w)).filter(n => n.v>0).map(n => n.v);
+}
+function ordMoneyMode(str){ return /\btotal\b|कुल|टोटल/.test(str) ? 'set' : ORD_GOT.test(str) ? 'add' : ORD_SET.test(str) ? 'set' : null; }
+function ordMoneyChange(tk, o){
+  const str = tk.join(' '), nums = ordMoneyNums(tk), mode = ordMoneyMode(str);
+  if (nums.length!==1 || !mode) return null;
+  return {field:'advance', old:o.advance, nw:mode==='add' ? o.advance+nums[0] : nums[0], add:mode==='add'};
+}
+function ordMoneyHelp(){ return ordT('Say one amount, as "2000 advance received" to add it, or "total advance 5000" to replace the total.', 'Ek hi rakam boliye: jodne ke liye "2000 advance mila", ya total badalne ke liye "total advance 5000 kar do".'); }
+function ordMoneyAnswer(str, tk){
+  const found = ordFind(str, tk), list = found.length ? found : ordStore().list.filter(o => o.advance>0);
+  if (!list.length) return ordT('No advance is recorded.', 'Abhi koi advance darj nahi hai.');
+  return list.map(o => ordName(o)+' ('+o.id+'): advance ₹'+o.advance).join('; ')+'.';
+}
+
+// ---- "what is late?" and "how much work is left?" ----
+const ORD_LATE = /\b(late|overdue|delayed|der)\b|लेट|देरी/;
+const ORD_LEFT = /\b(baaki|baki|pending|summary|hisaab|hisab|kitna kaam)\b|बाकी|बाक़ी|हिसाब|कितना काम/;
+function ordSummary(str){
+  const today = ordToday(), open = ordStore().list.filter(o => o.status!=='Delivered'), late = open.filter(o => o.due<today);
+  const line = o => ordName(o)+', '+o.qty+', '+ordFmt(o.due);
+  if (ORD_LATE.test(str)) return late.length ? ordT(late.length+' late: ', late.length+' order late hain: ')+late.map(line).join('; ')+'.' : ordT('No order is late.', 'Koi order late nahi hai.');
+  if (!open.length) return ordT('No work is pending.', 'Koi kaam baaki nahi hai.');
+  const pieces = open.reduce((sum,o) => sum+o.qty, 0), ready = open.filter(o => o.status==='Ready').length, next = [...open].sort((a,b) => a.due<b.due?-1:1)[0];
+  return ordT(open.length+' orders are open, '+pieces+' pieces. '+ready+' ready, '+late.length+' late. Earliest: '+line(next)+'.',
+    open.length+' order baaki hain, kul '+pieces+' piece. '+ready+' ready, '+late.length+' late. Sabse pehle: '+line(next)+'.');
+}
+
+// ---- Order status by voice: "Metro ka order bhej diya" ----
+const ORD_STATUS = [
+  ['Delivered', /\b(bhej diya|bhej di|bhej diye|de diya|delivered|dispatched|deliver ho gaya|dispatch ho gaya)\b|भेज (दिया|दी|दिए)|दे दिया|(डिलीवर|deliver|dispatch) हो/],
+  ['Ready', /\b(ready|taiyar|taiyaar|tayyar)\b|तैयार|रेडी/],
+  ['In production', /\b(production|ban raha|ban rahi|ban rahe)\b|प्रोडक्शन|बन रह/]];
+function ordStatusOf(str){      // a statement only: "kaun se order ready hain?" is a question
+  if (/\b(kya|kaun|kaunse|kaunsa|which|what|kitne|kitna)\b|कौन/.test(str)) return null;
+  const hit = ORD_STATUS.find(x => x[1].test(str));
+  return hit ? hit[0] : null;
+}
 function ordProposal(o, ch){
-  const bits = ch.map(c => c.field==='qty' ? ordT('quantity '+c.old+' to '+c.nw, 'quantity '+c.old+' se '+c.nw) : ordT('delivery '+ordFmt(c.old)+' to '+ordFmt(c.nw), 'delivery '+ordFmt(c.old)+' se '+ordFmt(c.nw)));
+  const bits = ch.map(ordBit);
   return ordT(o.buyer+', '+o.colour.toLowerCase()+' '+o.item.toLowerCase()+', '+o.id+'. '+bits.join('. ')+'. Save it?', o.buyer+' ka '+o.colour.toLowerCase()+' '+o.item.toLowerCase()+' order, '+o.id+'. '+bits.join('. ')+'. Save kar doon?');
 }
-function ordReadChanges(tk, o, wantDate){     // finds the new quantity and/or date in what was said
+function ordReadChanges(tk, o, wantDate){     // finds the new quantity, date or status in what was said
+  if (ordMoneyWord(tk.join(' '))){ const m = ordMoneyChange(tk, o); return m && m.nw!==m.old ? [m] : []; }
+  const status = ordStatusOf(tk.join(' '));   // a status sentence changes only the status: an order number in it is not a quantity
+  if (status) return status===o.status ? [] : [{field:'status', old:o.status, nw:status}];
   const ch = [], d = ordDate(tk), kw = tk.some(w => /^(delivery|dispatch|due|date|tarikh|deliver|bhejna)$/.test(w));
   const rest = tk.map((w,i) => d && i>=d.i && i<d.j ? '_' : w), nums = ordNums(rest);
   let nw = null; const ij = rest.indexOf('jagah');
   if (ij > 0){ const a = nums.find(n => n.i>ij); if (a) nw = a.v; }
+  if (nw===null){ const a = nums.find(n => rest[n.i-1]==='to'); if (a) nw = a.v; }     // English: "from 120 to 150", "change it to 150"
   if (nw===null){ const a = nums.find(n => /^(kar|karo|kardo|kijiye|ho|rakh|badal|set|chahiye)$/.test(rest[n.j]||'') || /^(quantity|qty|ab|new|naya|nayi)$/.test(rest[n.i-1]||'')); if (a) nw = a.v; }
   if (nw===null && nums.length===1 && nums[0].v>=2 && !(d && kw && !rest.some(w=>/^(quantity|qty|pieces|piece|units|unit)$/.test(w)) && !rest.includes('jagah'))) nw = nums[0].v;
   if (nw!==null && nw>0 && !wantDate) ch.push({field:'qty', old:o.qty, nw});
@@ -151,16 +204,16 @@ function ordDueAnswer(tk){
   const d = ordDate(tk), L = ordStore().list, today = ordToday();
   const line = o => o.buyer+' '+o.colour.toLowerCase()+' '+o.item.toLowerCase()+', '+o.qty;
   if (d){
-    const hit = L.filter(o => o.due===d.iso), rel = d.iso===today ? ordT('Today','Aaj') : d.iso===ordAdd(today,1) ? ordT('Tomorrow','Kal') : '', when = rel ? rel+' ('+ordFmt(d.iso)+')' : ordFmt(d.iso);
+    const hit = L.filter(o => o.due===d.iso && o.status!=='Delivered'), rel = d.iso===today ? ordT('Today','Aaj') : d.iso===ordAdd(today,1) ? ordT('Tomorrow','Kal') : '', when = rel ? rel+' ('+ordFmt(d.iso)+')' : ordFmt(d.iso);
     return hit.length ? ordT(when+': '+hit.map(line).join('; ')+'.', when+' ko: '+hit.map(line).join('; ')+'.') : ordT('Nothing is due on '+when+'.', when+' ko kuch dispatch nahi karna hai.');
   }
-  const up = L.filter(o => o.due>=today).sort((a,b) => a.due<b.due?-1:1);
+  const up = L.filter(o => o.due>=today && o.status!=='Delivered').sort((a,b) => a.due<b.due?-1:1);
   return up.length ? ordT('Coming up: '+up.map(o => ordFmt(o.due)+', '+line(o)).join('; ')+'.', 'Aane wale orders: '+up.map(o => ordFmt(o.due)+' ko '+line(o)).join('; ')+'.') : ordT('No orders are due.', 'Koi order baaki nahi hai.');
 }
 function ordApply(o, ch, undone){            // the order and its history entries are written together
   const st = ordStore(), t = Date.now(), g = uid();
   if (undone) st.hist.forEach(h => { if (undone.includes(h.id)) h.undone = true; });     // so the next undo goes one step further back
-  ch.forEach(c => { st.hist.unshift({id:uid(), oid:o.id, name:ordName(o), field:c.field, old:c.old, nw:c.nw, t, g, undo:!!undone}); if (c.field==='qty') o.qty = c.nw; else o.due = c.nw; });
+  ch.forEach(c => { st.hist.unshift({id:uid(), oid:o.id, name:ordName(o), field:c.field, old:c.old, nw:c.nw, t, g, undo:!!undone}); o[c.field] = c.nw; });
   ordPush(o); st.hist = st.hist.slice(0, 200); save(); if (typeof flash==='function') flash('Saved: '+ordName(o)+', quantity '+o.qty);
 }
 // "dobara boliye": the last reply again. It changes nothing, so a waiting change stays waiting.
@@ -173,25 +226,151 @@ function ordRepeat(str){
 function ordHistAnswer(str, tk){
   if (!/\b(kya (kya )?(badla|badle|badlav)|badlav kya|what (has )?changed|history)\b/.test(str)) return null;
   const ids = ordFind(str, tk).map(o => o.id), list = ordStore().hist.filter(h => !ids.length || ids.includes(h.oid)).slice(0, 3);
-  const line = h => h.name+', '+(h.field==='qty' ? 'quantity '+h.old+ordT(' to ', ' se ')+h.nw : 'delivery '+ordFmt(h.old)+ordT(' to ', ' se ')+ordFmt(h.nw));
+  const line = h => h.name+', '+ordBit(h);
   return list.length ? ordT('Latest changes: ', 'Pichhle badlav: ')+list.map(line).join('; ')+'.' : ordT('No change has been saved yet.', 'Abhi tak koi badlav save nahi hua.');
 }
 // "wapas karo": proposes the old values of the last save. Like any change, it waits for yes.
 function ordUndo(str, tk){
   const st = ordStore(), ids = ordFind(str, tk).map(o => o.id);
-  const top = st.hist.find(h => !h.undo && !h.undone && (!ids.length || ids.includes(h.oid)));
+  const top = st.hist.find(h => h.field!=='new' && !h.undo && !h.undone && (!ids.length || ids.includes(h.oid)));
   if (!top) return ordT('There is no saved change to undo.', 'Wapas karne ke liye koi badlav nahi hai.');
   const group = st.hist.filter(h => h.oid===top.oid && (top.g ? h.g===top.g : h.t===top.t) && !h.undo), o = ordById(top.oid);
-  if (!o || group.some(h => (h.field==='qty' ? o.qty : o.due) !== h.nw)) return ordT('That order has changed since then, so I will not undo it.', 'Us order mein baad mein badlav hua hai, isliye wapas nahi karunga.');
+  if (!o || group.some(h => o[h.field] !== h.nw)) return ordT('That order has changed since then, so I will not undo it.', 'Us order mein baad mein badlav hua hai, isliye wapas nahi karunga.');
   ORD.pending = {id:o.id, ch:group.map(h => ({field:h.field, old:h.nw, nw:h.old})), undo:group.map(h => h.id)};
   return ordProposal(o, ORD.pending.ch);
+}
+// ---- A new order by voice: what was not said is asked for, one thing at a time; nothing is guessed ----
+const ORD_COLOURS = {Navy:['navy','नेवी'], Blue:['blue','neela','नीला','ब्लू'], White:['white','safed','सफेद','सफ़ेद','वाइट'], Black:['black','kala','काला','ब्लैक'], Grey:['grey','gray','ग्रे','स्लेटी'], Red:['red','laal','लाल','रेड'], Green:['green','hara','हरा','ग्रीन'], Yellow:['yellow','peela','पीला','येलो'], Pink:['pink','gulabi','गुलाबी','पिंक']};
+const ORD_ITEMS = {'T-shirt':['t shirt','tshirt','टी शर्ट'], Shirt:['shirt','shirts','शर्ट','कमीज'], Uniform:['uniform','uniforms','यूनिफॉर्म','यूनिफार्म'], Trouser:['trouser','trousers','pant','pants','पैंट'], Kurta:['kurta','kurte','कुर्ता','कुर्ते'], Saree:['saree','sari','साड़ी'], Jacket:['jacket','jackets','जैकेट']};
+const ORD_ASKS = {buyer:['Who is the buyer?', 'Buyer ka naam boliye.'], item:['Which item?', 'Kaunsa saamaan, jaise shirt ya uniform?'], colour:['Which colour?', 'Kaunsa colour?'], qty:['How many?', 'Kitne piece?'], due:['What is the delivery date?', 'Kis tarikh ko bhejna hai?']};
+const ordWord = (str, table) => Object.keys(table).find(k => table[k].some(a => (' '+str+' ').includes(' '+a.normalize('NFC')+' '))) || null;
+const ordWantsNew = str => /\b(naya|nayi|new) order\b|\border (jodo|jod do|add karo|banao)\b/.test(str);
+const ordTitle = w => w.replace(/(^|\s)([a-z])/g, (m, a, b) => a+b.toUpperCase());
+function ordBuyerIn(str, tk, asked){
+  const known = ordStore().list.find(o => o.al.buyer.some(a => (' '+str+' ').includes(' '+a+' ')));
+  if (asked){ const name = tk.filter(w => !/^(ji|hai|ka|ke|ki|naam|buyer|hain|है)$/.test(w)).slice(0, 3).join(' '); return known ? known.buyer : name ? ordTitle(name) : null; }
+  const at = tk.findIndex((w, i) => i>0 && (w==='ji' || (w==='ke' && tk[i+1]==='liye')));
+  const before = at>0 ? tk[at-1] : '';
+  return known ? known.buyer : before && !/^(order|naya|nayi|new|haan|nahi)$/.test(before) ? ordTitle(before) : null;
+}
+function ordDraftRead(str, tk, asked){       // only what was really said; two different numbers mean the quantity is asked for
+  const d = ordDate(tk), nums = ordNums(tk.map((w,i) => d && i>=d.i && i<d.j ? '_' : w)).filter(n => n.v>0);
+  const got = {buyer:ordBuyerIn(str, tk, asked==='buyer'), item:ordWord(str, ORD_ITEMS), colour:ordWord(str, ORD_COLOURS),
+    qty:asked!=='due' && nums.length===1 ? nums[0].v : null, due:d ? d.iso : null};
+  Object.keys(got).forEach(k => { if (got[k]===null) delete got[k]; });
+  return got;
+}
+const ordDraftText = n => n.buyer+', '+n.colour.toLowerCase()+' '+n.item.toLowerCase()+', quantity '+n.qty+', delivery '+ordFmt(n.due);
+function ordDraftNext(draft){
+  const missing = Object.keys(ORD_ASKS).find(k => !draft[k]);
+  if (missing){ ORD.draft = {...draft, asked:missing}; return ordT(...ORD_ASKS[missing]); }
+  ORD.draft = null; ORD.pending = {add:draft, ch:[]};
+  return ordT('New order: '+ordDraftText(draft)+'. Add it?', 'Naya order: '+ordDraftText(draft)+'. Jod doon?');
+}
+function ordAddRow(n){
+  const d = ordTrk(); if (!d) return null; const pid = name => (d.props.find(p => p.name===name)||{}).id;
+  wsRowAdd(d, {[pid('Buyer')]:n.buyer, [pid('Item')]:n.item, [pid('Colour')]:n.colour, [pid('Quantity')]:n.qty, [pid('Due date')]:n.due, [pid('Status')]:'New'});
+  const st = ordStore(), o = st.list[st.list.length-1], t = Date.now();
+  st.hist.unshift({id:uid(), oid:o.id, name:ordName(o), field:'new', old:'', nw:o.qty, t, g:uid()}); save();
+  return o;
+}
+function ordNewOrder(str, tk){       // the conversation while a new order is being filled in or waits for yes
+  const no = tk.some(w => ORD_NO.test(w));
+  if (ORD.draft){
+    if (no){ ORD.draft = null; return ordT('Okay, dropped. No order was added.', 'Theek hai, chhod diya. Koi order nahi juda.'); }
+    const {asked, ...sofar} = ORD.draft;
+    return ordDraftNext({...sofar, ...ordDraftRead(str, tk, asked)});
+  }
+  const add = ORD.pending.add, fix = ordDraftRead(str, tk, null);
+  if (Object.keys(fix).length){ ORD.pending = null; return ordDraftNext({...add, ...fix}); }
+  if (no){ ORD.pending = null; return ordT('Cancelled. No order was added.', 'Cancel kar diya. Koi order nahi juda.'); }
+  if (!tk.some(w => ORD_YES.test(w)) && !/\b(jod do|add kar do)\b/.test(str)) return ordT('Say yes to add it, no to cancel, or give the new value.', 'Jodne ke liye haan, cancel ke liye nahi, ya naya value boliye.');
+  ORD.pending = null; const o = ordAddRow(add);
+  return o ? ordT('Added. '+o.id+', '+ordDraftText(add)+'.', 'Order jud gaya. '+o.id+', '+ordDraftText(add)+'.') : ordT('The order list is not open.', 'Order list nahi mili.');
+}
+// ---- Help: the spoken list of what can be said ----
+const ORD_HELP = /\b(help|madad|kya kya bol|what can i say)\b|मदद|kya kya (बोल|bol)/;     // "क्या" is already turned into "kya"
+function ordHelp(){
+  return ordT('You can say: change navy uniform from 120 to 150. New order. Metro order delivered. Metro advance 5000 received. What is due tomorrow. Today summary. Make a WhatsApp message for Metro. Set a reminder for Metro tomorrow. What changed. Undo. Say again.',
+    'Aap bol sakte hain: navy uniform ki quantity 150 kar do. Naya order. Metro ka order bhej diya. Metro ne 5000 advance diya. Kal kya bhejna hai. Aaj ka hisaab. Metro ke liye WhatsApp message banao. Metro ka kal reminder lagao. Kya badla. Wapas karo. Phir se boliye.');
+}
+
+// ---- "aaj ka hisaab": what needs attention today ----
+const ORD_TODAY = str => /\b(aaj|today)\b/.test(str) && /\b(hisaab|hisab|report|summary)\b|हिसाब|रिपोर्ट/.test(str);
+function ordTodayReport(){
+  const today = ordToday(), all = ordStore().list, open = all.filter(o => o.status!=='Delivered');
+  const names = list => list.map(o => ordName(o)+' '+o.qty).join('; ');
+  const part = (en, hg, list) => ordT(en, hg)+': '+(list.length ? names(list) : ordT('none', 'koi nahi'))+'.';
+  const advance = all.reduce((sum,o) => sum+o.advance, 0);
+  return [part('To send today', 'Aaj bhejna hai', open.filter(o => o.due===today)), part('Late', 'Late', open.filter(o => o.due<today)),
+    part('Ready to send', 'Bhejne ke liye ready', open.filter(o => o.status==='Ready')),
+    ordT('Advance recorded on all orders: ₹'+advance+'.', 'Sab orders par darj advance: ₹'+advance+'.')].join(' ');
+}
+
+// ---- Which one order is meant? Used by the message and the reminder: with two matches the app asks, it does not pick ----
+function ordOne(str, tk){
+  const found = ordFind(str, tk);
+  if (found.length===1) return {order:found[0]};
+  if (!found.length) return {reply:ordT('Say the buyer name or order number in the same sentence.', 'Isi vakya mein buyer ka naam ya order number boliye.')};
+  const list = found.map(o => o.colour.toLowerCase()+' '+o.item.toLowerCase()+' ('+o.id+')').join(ordT(' and ', ' aur '));
+  return {reply:ordT('There are '+found.length+' orders: '+list+'. Say it again with the colour or order number.', found.length+' order hain: '+list+'. Colour ya order number ke saath dobara boliye.')};
+}
+
+// ---- A WhatsApp message draft. The app only writes it: the owner picks the contact and presses send ----
+const ORD_MSG = /\b(whatsapp|message|msg|sandesh)\b|व्हाट्सएप|व्हाट्सऐप|वॉट्सऐप|मैसेज|संदेश/;
+const ORD_STAGE = {'New':'order mil gaya hai', 'In production':'order ban raha hai', 'Ready':'order taiyar hai', 'Delivered':'order bhej diya gaya hai'};
+function ordMessageText(o){
+  const what = o.qty+' '+o.colour.toLowerCase()+' '+o.item.toLowerCase();
+  const date = o.status==='Delivered' ? '' : '\nDelivery ki tarikh: '+ordFmt(o.due)+'.';
+  const paid = o.advance>0 ? '\nMila hua advance: ₹'+o.advance+'.' : '';
+  return 'Namaste '+o.buyer+' ji,\nAapka '+what+' ka '+(ORD_STAGE[o.status]||'order darj hai')+' ('+o.id+').'+date+paid+'\nDhanyavaad.';
+}
+const ordWaLink = text => 'https://wa.me/?text='+encodeURIComponent(text);
+function ordMakeMessage(str, tk){
+  const one = ordOne(str, tk); if (one.reply) return one.reply;
+  ORD.note = {id:one.order.id, text:ordMessageText(one.order)};
+  return ordT('The message for '+one.order.buyer+' is ready on the screen. Nothing has been sent. Check it, then send it yourself.', one.order.buyer+' ka message screen par taiyar hai. Kuch bheja nahi gaya hai. Padhkar aap khud bhejiye.');
+}
+
+// ---- A reminder for an order: saved in Tasks after yes. A missing date is asked for ----
+const ORD_REMIND = /\b(reminder|remind|yaad dila\w*)\b|रिमाइंडर|याद दिला/;
+const ORD_REMIND_HOUR = 10;
+function ordRemindProposal(r){
+  return ordT('Reminder: '+r.task+', on '+ordFmt(r.date)+' at '+ORD_REMIND_HOUR+' AM. Set it?', 'Reminder: '+r.task+', '+ordFmt(r.date)+' ko subah '+ORD_REMIND_HOUR+' baje. Laga doon?');
+}
+function ordStartReminder(str, tk){
+  const one = ordOne(str, tk); if (one.reply) return one.reply;
+  const o = one.order, r = {oid:o.id, task:o.id+' '+ordName(o)+', quantity '+o.qty, date:(ordDate(tk)||{}).iso||''};
+  ORD.pending = {remind:r, ch:[]};
+  if (!r.date) return ordT('On which date? Say tomorrow, or a date such as 5 December.', 'Kis tarikh ko? Kal boliye, ya jaise 5 December.');
+  return ordRemindProposal(r);
+}
+function ordReminderTurn(str, tk){
+  const r = ORD.pending.remind, d = ordDate(tk);
+  if (tk.some(w => ORD_NO.test(w))){ ORD.pending = null; return ordT('Cancelled. No reminder was set.', 'Cancel kar diya. Koi reminder nahi laga.'); }
+  if (d){ r.date = d.iso; return ordRemindProposal(r); }
+  if (!r.date) return ordT('Say the date, or no to cancel.', 'Tarikh boliye, ya cancel ke liye nahi.');
+  if (!tk.some(w => ORD_YES.test(w)) && !/\b(laga do|lagao)\b/.test(str)) return ordRemindProposal(r);
+  ORD.pending = null;
+  if (r.date<ordToday()) return ordT('That date has passed. No reminder was set.', 'Wo tarikh nikal chuki hai. Reminder nahi laga.');
+  const [y,m,day] = r.date.split('-').map(Number);
+  addReminderTask({task:r.task, due:new Date(y, m-1, day, ORD_REMIND_HOUR).toISOString(), repeat:''}, 'Order', '');
+  return ordT('Reminder set for '+ordFmt(r.date)+'. It is in Tasks.', ordFmt(r.date)+' ka reminder lag gaya. Tasks mein dikhega.');
+}
+function ordExtra(str, tk){      // requests that do not change an order
+  if (ORD_TODAY(str)) return ordTodayReport();
+  if (ORD_REMIND.test(str)) return ordStartReminder(str, tk);
+  if (ORD_MSG.test(str)) return ordMakeMessage(str, tk);
+  return null;
 }
 function ordHandle(text){
   const str = ordTok(text).join(' '), tk = str.split(' ').filter(Boolean);
   if (!tk.length) return ordT('I did not hear anything. Please say it again.', 'Kuch sunai nahi diya. Phir se boliye.');
   const d = ordDate(tk), nums = ordNums(tk.map((w,i) => d && i>=d.i && i<d.j ? '_' : w));
-  const again = ordRepeat(str) || ordHistAnswer(str, tk);
+  const again = ordRepeat(str) || ordHistAnswer(str, tk) || (ORD_HELP.test(str) ? ordHelp() : null);
   if (again) return again;
+  if (ORD.draft || (ORD.pending && ORD.pending.add)) return ordNewOrder(str, tk);
+  if (ORD.pending && ORD.pending.remind) return ordReminderTurn(str, tk);
   // 1) waiting for which order
   if (ORD.ask){
     if (tk.some(w => ORD_NO.test(w))){ ORD.ask = null; return ordT('Okay, dropped. Nothing was changed.', 'Theek hai, chhod diya. Kuch nahi badla.'); }
@@ -207,6 +386,12 @@ function ordHandle(text){
   if (ORD.pending){
     const o = ordById(ORD.pending.id), hasVal = nums.length>0 || !!d, no = tk.some(w => ORD_NO.test(w)), yes = tk.some(w => ORD_YES.test(w)) || /\bkar do\b|\bkardo\b/.test(str);
     if (no && !hasVal){ ORD.pending = null; return ordT('Cancelled. Nothing was changed.', 'Cancel kar diya. Kuch nahi badla.'); }
+    const pay = ORD.pending.ch.find(c => c.field==='advance');
+    if (hasVal && pay){      // correcting a waiting payment changes the amount, never the quantity
+      const amounts = ordMoneyNums(tk);
+      if (amounts.length!==1) return ordMoneyHelp();
+      ORD.pending = {id:o.id, ch:[{...pay, nw:pay.add ? pay.old+amounts[0] : amounts[0]}]}; return ordProposal(o, ORD.pending.ch);
+    }
     if (hasVal){      // a correction: "nahi, 140" or "24 November"
       const ch = ORD.pending.ch.map(c => ({...c})), q = ch.find(c => c.field==='qty'), dt = ch.find(c => c.field==='due');
       const rest = tk.map((w,i) => d && i>=d.i && i<d.j ? '_' : w), n = ordNums(rest);
@@ -214,19 +399,25 @@ function ordHandle(text){
       else if (n.length){ if (q) q.nw = n[n.length-1].v; else if (dt && n[0].v>=1 && n[0].v<=31 && !d){ const [y,m] = ordToday().split('-').map(Number); dt.nw = y+'-'+String(m).padStart(2,'0')+'-'+String(n[0].v).padStart(2,'0'); } else ch.push({field:'qty', old:o.qty, nw:n[n.length-1].v}); }
       ORD.pending = {id:o.id, ch}; return ordProposal(o, ch);
     }
-    if (yes && !no){ const p = ORD.pending; ORD.pending = null; ordApply(o, p.ch, p.undo); return ordT('Saved. '+ordName(o)+': '+p.ch.map(c => c.field==='qty' ? 'quantity is now '+c.nw : 'delivery is now '+ordFmt(c.nw)).join(', ')+'.', 'Save ho gaya. '+ordName(o)+': '+p.ch.map(c => c.field==='qty' ? 'quantity ab '+c.nw+' hai' : 'delivery ab '+ordFmt(c.nw)+' hai').join(', ')+'.'); }
+    if (yes && !no){ const p = ORD.pending; ORD.pending = null; ordApply(o, p.ch, p.undo); return ordT('Saved. '+ordName(o)+': '+p.ch.map(ordNowIs).join(', ')+'.', 'Save ho gaya. '+ordName(o)+': '+p.ch.map(ordNowIs).join(', ')+'.'); }
     return ordT('Say yes to save, no to cancel, or give the new value.', 'Save ke liye haan, cancel ke liye nahi, ya naya value boliye.');
   }
   // 3) a new request
+  const extra = ordExtra(str, tk);
+  if (extra) return extra;
+  if (ordWantsNew(str)) return ordDraftNext(ordDraftRead(str, tk, null));
   if (!nums.length && !d && /\b(wapas|vapas|undo)\b/.test(str)) return ordUndo(str, tk);
   if (tk.some(w => ORD_YES.test(w)) && tk.length<=3 && !nums.length) return ordT('There is no change waiting to be saved.', 'Abhi save karne ke liye koi badlav nahi hai.');
-  const isChange = tk.includes('jagah') || (nums.length && tk.some(w => /^(kar|karo|kardo|kijiye|badal|badlo|change|update|set)$/.test(w))) || (d && tk.some(w => /^(delivery|date|tarikh)$/.test(w)) && tk.some(w => /^(kar|karo|kijiye|badal|badlo|change|update)$/.test(w)));
+  const money = ordMoneyWord(str);
+  if (money && !ordMoneyMode(str) && /\b(kitna|kitne|how much|what|kya)\b|कितना/.test(str)) return ordMoneyAnswer(str, tk);
+  const isChange = money || !!ordStatusOf(str) || (tk.includes('from') && tk.includes('to') && nums.length>0) || (nums.length && tk.includes('to') && tk.includes('make')) || tk.includes('jagah') || (nums.length && tk.some(w => /^(kar|karo|kardo|kijiye|badal|badlo|change|update|set)$/.test(w))) || (d && tk.some(w => /^(delivery|date|tarikh)$/.test(w)) && tk.some(w => /^(kar|karo|kijiye|badal|badlo|change|update)$/.test(w)));
+  if (!isChange && !d && (ORD_LATE.test(str) || ORD_LEFT.test(str))) return ordSummary(str);
   if (!isChange && tk.some(w => ORD_QW.test(w))) return ordDueAnswer(tk);
   const found = ordFind(str, tk);
   if (!found.length) return ordT('I could not find that order. Say the buyer name, for example Sharma or Metro.', 'Wo order nahi mila. Buyer ka naam boliye, jaise Sharma ya Metro.');
   if (found.length > 1){ ORD.ask = {ids:found.map(o=>o.id), tk}; return ordT(found[0].buyer+' has '+found.length+' orders: '+found.map(o => o.colour.toLowerCase()+' '+o.item.toLowerCase()+' ('+o.id+')').join(' and ')+'. Which one?', found[0].buyer+' ke '+found.length+' order hain: '+found.map(o => o.colour.toLowerCase()+' '+o.item.toLowerCase()+' ('+o.id+')').join(' aur ')+'. Kaun sa?'); }
   const o = found[0], ch = ordReadChanges(tk, o, false);
-  if (!ch.length) return ordT('What should change on '+o.id+'? Say the new quantity or date.', o.id+' mein kya badalna hai? Naya quantity ya date boliye.');
+  if (!ch.length) return money ? ordMoneyHelp() : ordT('What should change on '+o.id+'? Say the new quantity or date.', o.id+' mein kya badalna hai? Naya quantity ya date boliye.');
   ORD.pending = {id:o.id, ch}; return ordProposal(o, ch);
 }
 
@@ -244,8 +435,9 @@ function ordSpeakLocal(text){
 const ordSpeak = text => (typeof say==='function' && (db.settings.vbProfile || (db.settings.elKey && db.settings.elVoice))) ? say(text) : ordSpeakLocal(text);
 function ordSay(reply, speak){ ORD.log.push({who:'app', t:reply}); if (ORD.log.length>40) ORD.log.shift(); return speak ? ordSpeak(reply) : Promise.resolve(); }
 // A sentence ends only after 2 full seconds of quiet, so a pause while thinking does not cut the speaker off.
-const ORD_QUIET = 2000, ORD_LONGEST = 60000, ORD_NOSPEECH = 12000;
-const ordTurnOver = (spoke, quiet, total) => spoke ? quiet >= ORD_QUIET || total >= ORD_LONGEST : total >= ORD_NOSPEECH;
+const ORD_QUIET = 2000, ORD_LONGEST = 120000, ORD_NOSPEECH = 30000;
+const ordEnding = () => db.settings.ordEnd || 'button';    // "button": only "I have finished" ends a sentence; "quiet": two seconds of silence does
+const ordTurnOver = (spoke, quiet, total) => total >= (spoke ? ORD_LONGEST : ORD_NOSPEECH) || (spoke && ordEnding()==='quiet' && quiet >= ORD_QUIET);
 async function ordTurn(){     // records one sentence: starts when you speak, ends after about two seconds of quiet
   return new Promise(res => {
     const chunks = [], rec = new MediaRecorder(ORD.stream), buf = new Float32Array(ORD.an.fftSize), t0 = Date.now(); let spoke = false, last = t0;
@@ -313,16 +505,18 @@ function ordVoiceCard(){
   const status = {idle:'Microphone is off', listening:'Listening… speak now', thinking:'Turning your speech into text on this device…', speaking:'Speaking…'}[ORD.state];
   return '<div class="card" style="margin-bottom:14px"><h3>🎤 Change an order by voice</h3><div class="sub" style="margin:0 0 8px">Press Start talking and say, for example: Sharma wale navy order mein 120 ki jagah 150 kar do. The app reads it back. Say haan to save.</div></div>'+
     '<div class="card"><div class="add"><button class="btn" data-or="'+(ORD.on?'stop':'start')+'">'+(ORD.on?'Stop listening':'Start talking')+'</button>'+
+    '<select class="field" data-orend aria-label="How a sentence ends"><option value="button"'+(ordEnding()==='button'?' selected':'')+'>I press "I have finished"</option><option value="quiet"'+(ordEnding()==='quiet'?' selected':'')+'>End after 2 seconds of quiet</option></select>'+
     '<select class="field" data-orlang aria-label="Reply language"><option value="hinglish"'+(ordLang()==='hinglish'?' selected':'')+'>Replies in Hinglish</option><option value="en"'+(ordLang()==='en'?' selected':'')+'>Replies in English</option></select></div>'+
     '<div class="sub" style="margin:8px 0 0" id="vmsg">'+esc(ORD.on ? status : (ORD.msg||V.msg||status))+'</div>'+
     (ORD.on && ORD.state==='listening'?'<meter id="orlevel" min="0" max="1" value="0" aria-label="Microphone level" style="width:100%;height:18px;margin-top:8px"></meter><div class="sub" style="margin:4px 0 8px" id="ornote">'+esc(ordMicNote(0, false, 0))+'</div><button class="chip" data-or="done">I have finished</button><div class="sub" style="margin:6px 0 0">Your words appear under “Heard” after you finish, not while you speak.</div>':'')+
     (ORD.heard?'<div class="sub" style="margin:4px 0 0">Heard: <b>'+esc(ORD.heard)+'</b></div>':'')+'</div>'+
-    (p&&po?'<div class="card" style="border-color:var(--accent,#7a5af8)"><h3>Waiting for your answer</h3><div>'+esc(ordProposal(po, p.ch))+'</div><div class="add" style="margin-top:8px"><button class="chip" data-or="yes">Yes, save</button><button class="chip" data-or="no">Cancel</button></div></div>':'')+
+    (p&&(po||p.add||p.remind)?'<div class="card" style="border-color:var(--accent,#7a5af8)"><h3>Waiting for your answer</h3><div>'+esc(p.remind ? (p.remind.date ? ordRemindProposal(p.remind) : p.remind.task) : p.add ? ordDraftText(p.add) : ordProposal(po, p.ch))+'</div><div class="add" style="margin-top:8px"><button class="chip" data-or="yes">Yes, save</button><button class="chip" data-or="no">Cancel</button></div></div>':'')+
+    (ORD.note?'<div class="card"><h3>WhatsApp message draft</h3><div class="sub" style="margin:0 0 8px">Not sent. The button opens WhatsApp with this text; you choose the contact and press send.</div><div style="white-space:pre-wrap">'+esc(ORD.note.text)+'</div><div class="add" style="margin-top:8px"><a class="chip" target="_blank" rel="noopener" href="'+esc(ordWaLink(ORD.note.text))+'">Open in WhatsApp</a><button class="chip" data-or="copy">Copy text</button><button class="chip" data-or="hidenote">Close</button></div></div>':'')+
     (ORD.ask?'<div class="card"><h3>Which order?</h3><div>Say the colour or the order number.</div></div>':'')+
     (ORD.log.length?'<div class="card"><h3>Conversation</h3>'+ORD.log.slice(-8).map(m => '<div class="row"><span><b>'+(m.who==='you'?'You':'App')+':</b> '+esc(m.t)+'</span></div>').join('')+'</div>':'')+
     '<div class="card"><h3>Test without the microphone</h3><div class="sub" style="margin:0 0 8px">Type what you would say. It uses exactly the same steps as speaking.</div><div class="add"><input class="field" id="ortext" placeholder="Sharma wale navy order mein 120 ki jagah 150 kar do" value="'+esc(ORD.text)+'" aria-label="Typed test sentence"><button class="chip" data-or="send">Send</button></div></div>'+
     (sorted.length?'':'<div class="card"><h3>No orders yet</h3><div class="sub" style="margin:0 0 8px">Press Add order, or add 3 sample orders to try the voice change.</div><div class="add"><button class="chip" data-or="seed">Add 3 sample orders</button></div></div>')+
-    '<div class="card"><h3>Changes made by voice</h3>'+(st.hist.length?st.hist.slice(0,12).map(h => '<div class="row"><span>'+esc(h.name)+' · '+(h.field==='qty'?'quantity '+h.old+' → '+h.nw:'delivery '+ordFmt(h.old)+' → '+ordFmt(h.nw))+' · '+new Date(h.t).toLocaleString()+'</span></div>').join(''):'<div class="sub">No changes yet. Every saved change is listed here with the old and new value.</div>')+'</div>';
+    '<div class="card"><h3>Changes made by voice</h3>'+(st.hist.length?st.hist.slice(0,12).map(h => '<div class="row"><span>'+esc(h.name)+' · '+(h.field==='new' ? 'new order, quantity '+h.nw : ORD_FIELD[h.field]+' '+ordVal(h.field, h.old)+' → '+ordVal(h.field, h.nw))+' · '+new Date(h.t).toLocaleString()+'</span></div>').join(''):'<div class="sub">No changes yet. Every saved change is listed here with the old and new value.</div>')+'</div>';
 }
 document.addEventListener('click', e => {
   const b = e.target.closest && e.target.closest('button[data-or]'); if (!b) return;
@@ -333,9 +527,12 @@ document.addEventListener('click', e => {
     case 'send': { const el = $('ortext'); ordSend(el ? el.value : ORD.text); break; }
     case 'yes': ordSend('haan'); break;
     case 'no': ordSend('cancel'); break;
-    case 'seed': ordSeed(); ORD.pending = ORD.ask = null; ORD.log = []; render(); break;
+    case 'copy': if (ORD.note && navigator.clipboard) navigator.clipboard.writeText(ORD.note.text).then(() => flash('Message copied')).catch(() => flash('Could not copy. Select the text and copy it.')); break;
+    case 'hidenote': ORD.note = null; render(); break;
+    case 'seed': ordSeed(); ORD.pending = ORD.ask = ORD.draft = ORD.note = null; ORD.log = []; render(); break;
   }
 });
 document.addEventListener('input', e => { if (e.target.id==='ortext') ORD.text = e.target.value; });
 document.addEventListener('keydown', e => { if (e.target.id==='ortext' && e.key==='Enter'){ e.preventDefault(); ordSend(e.target.value); } });
+document.addEventListener('change', e => { if (e.target.dataset && e.target.dataset.orend!==undefined){ db.settings.ordEnd = e.target.value; save(); } });
 document.addEventListener('change', e => { if (e.target.dataset && e.target.dataset.orlang!==undefined){ db.settings.ordLang = e.target.value; save(); } });
