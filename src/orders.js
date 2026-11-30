@@ -1,6 +1,6 @@
 // Web edition of ThinkSync Buddy: adapted from the author's ThinkSync Buddy app. See README, "Where the code came from".
 // ---- Orders module: a small workshop owner changes an order by speaking, hears the exact change read back, confirms or corrects it by voice, and asks what is due. ----
-// Everything stays on this device. Speech to text uses the Meetings module's on-device speech model; replies are spoken with the system voice (or the Human voice module if it is on).
+// Speech to text runs on this device. Replies are spoken with Google's online Hindi voice when the browser has it (the reply text goes to Google), else a system voice or the Voice module.
 // The logic (ordHandle) is separate from the microphone, so the same code runs from the typed test box.
 MODS.orders = true;
 const ORD = {on:false, state:'idle', pending:null, ask:null, log:[], heard:'', text:'', idle:0, stream:null, ctx:null, an:null, thr:0.02, busy:false};
@@ -39,7 +39,7 @@ const ORD_NUMW = (() => {
   Object.assign(o, {paintees:35, painteis:35, chalees:40, pachaas:50, sattar:70, assi:80, nabbe:90, tees:30, bis:20});
   return o;
 })();
-const ORD_DEV = {'हाँ':'haan','हां':'haan','हा':'haan','जी':'ji','नहीं':'nahi','नही':'nahi','नहि':'nahi','कैंसल':'cancel','रद्द':'cancel','कल':'kal','परसों':'parso','परसो':'parso','आज':'aaj','जगह':'jagah','की':'ki','का':'ka','के':'ke','में':'mein','मे':'mein','कर':'kar','करो':'karo','कीजिए':'kijiye','सौ':'sau','हज़ार':'hazaar','हजार':'hazaar','ऑर्डर':'order','आर्डर':'order','ठीक':'theek','है':'hai','तारीख':'tarikh','तारीख़':'tarikh','डिलीवरी':'delivery','क्वांटिटी':'quantity','मात्रा':'quantity','क्या':'kya','कौन':'kaun','कौनसा':'kaunsa','कितना':'kitna','कितने':'kitne','भेजना':'bhejna','डिस्पैच':'dispatch','दिन':'din','बाद':'baad','को':'ko','तक':'tak','वाले':'wale','वाला':'wala','ऑल':'all','सही':'sahi','पक्का':'pakka','रुको':'ruko','रहने':'rehne','छोड़':'chhod','बदल':'badal','बदलो':'badlo','सेव':'save','ओके':'ok','ठीकहै':'theek'};
+const ORD_DEV = {'हाँ':'haan','हां':'haan','हा':'haan','जी':'ji','नहीं':'nahi','नही':'nahi','नहि':'nahi','कैंसल':'cancel','रद्द':'cancel','कल':'kal','परसों':'parso','परसो':'parso','आज':'aaj','जगह':'jagah','की':'ki','का':'ka','के':'ke','में':'mein','मे':'mein','कर':'kar','करो':'karo','कीजिए':'kijiye','सौ':'sau','हज़ार':'hazaar','हजार':'hazaar','ऑर्डर':'order','आर्डर':'order','ठीक':'theek','है':'hai','तारीख':'tarikh','तारीख़':'tarikh','डिलीवरी':'delivery','क्वांटिटी':'quantity','मात्रा':'quantity','क्या':'kya','कौन':'kaun','कौनसा':'kaunsa','कितना':'kitna','कितने':'kitne','भेजना':'bhejna','डिस्पैच':'dispatch','दिन':'din','बाद':'baad','को':'ko','तक':'tak','वाले':'wale','वाला':'wala','ऑल':'all','सही':'sahi','पक्का':'pakka','रुको':'ruko','रहने':'rehne','छोड़':'chhod','बदल':'badal','बदलो':'badlo','सेव':'save','ओके':'ok','ठीकहै':'theek','पिछला':'pichhla','वापस':'wapas','वापिस':'wapas','बदला':'badla','बदलाव':'badlav','हुआ':'hua','दोबारा':'dobara','दुबारा':'dobara','फिर':'phir','से':'se','बोलो':'bolo','बोलिए':'boliye','बोलिये':'boliye'};
 function ordTok(text){
   let t = String(text||'').toLowerCase().replace(/[०-९]/g, c => '०१२३४५६७८९'.indexOf(c));
   t = t.replace(/[^\p{L}\p{M}\p{N}\s]/gu, ' ').replace(/(\d)\s+(?=\d{3}\b)/g, '$1');
@@ -157,15 +157,41 @@ function ordDueAnswer(tk){
   const up = L.filter(o => o.due>=today).sort((a,b) => a.due<b.due?-1:1);
   return up.length ? ordT('Coming up: '+up.map(o => ordFmt(o.due)+', '+line(o)).join('; ')+'.', 'Aane wale orders: '+up.map(o => ordFmt(o.due)+' ko '+line(o)).join('; ')+'.') : ordT('No orders are due.', 'Koi order baaki nahi hai.');
 }
-function ordApply(o, ch){            // the order and its history entries are written together
-  const st = ordStore(), t = Date.now();
-  ch.forEach(c => { st.hist.unshift({id:uid(), oid:o.id, name:ordName(o), field:c.field, old:c.old, nw:c.nw, t}); if (c.field==='qty') o.qty = c.nw; else o.due = c.nw; });
+function ordApply(o, ch, undone){            // the order and its history entries are written together
+  const st = ordStore(), t = Date.now(), g = uid();
+  if (undone) st.hist.forEach(h => { if (undone.includes(h.id)) h.undone = true; });     // so the next undo goes one step further back
+  ch.forEach(c => { st.hist.unshift({id:uid(), oid:o.id, name:ordName(o), field:c.field, old:c.old, nw:c.nw, t, g, undo:!!undone}); if (c.field==='qty') o.qty = c.nw; else o.due = c.nw; });
   ordPush(o); st.hist = st.hist.slice(0, 200); save(); if (typeof flash==='function') flash('Saved: '+ordName(o)+', quantity '+o.qty);
+}
+// "dobara boliye": the last reply again. It changes nothing, so a waiting change stays waiting.
+function ordRepeat(str){
+  if (!/\b(dobara|dubara|repeat|say (it |that )?again|phir se (bolo|boliye|sunao|sunaiye))\b/.test(str)) return null;
+  const last = [...ORD.log].reverse().find(m => m.who==='app');
+  return last ? last.t : ordT('I have not said anything yet.', 'Abhi maine kuch nahi bola hai.');
+}
+// "kya badla?": the last saved changes, for the named order or for all orders.
+function ordHistAnswer(str, tk){
+  if (!/\b(kya (kya )?(badla|badle|badlav)|badlav kya|what (has )?changed|history)\b/.test(str)) return null;
+  const ids = ordFind(str, tk).map(o => o.id), list = ordStore().hist.filter(h => !ids.length || ids.includes(h.oid)).slice(0, 3);
+  const line = h => h.name+', '+(h.field==='qty' ? 'quantity '+h.old+ordT(' to ', ' se ')+h.nw : 'delivery '+ordFmt(h.old)+ordT(' to ', ' se ')+ordFmt(h.nw));
+  return list.length ? ordT('Latest changes: ', 'Pichhle badlav: ')+list.map(line).join('; ')+'.' : ordT('No change has been saved yet.', 'Abhi tak koi badlav save nahi hua.');
+}
+// "wapas karo": proposes the old values of the last save. Like any change, it waits for yes.
+function ordUndo(str, tk){
+  const st = ordStore(), ids = ordFind(str, tk).map(o => o.id);
+  const top = st.hist.find(h => !h.undo && !h.undone && (!ids.length || ids.includes(h.oid)));
+  if (!top) return ordT('There is no saved change to undo.', 'Wapas karne ke liye koi badlav nahi hai.');
+  const group = st.hist.filter(h => h.oid===top.oid && (top.g ? h.g===top.g : h.t===top.t) && !h.undo), o = ordById(top.oid);
+  if (!o || group.some(h => (h.field==='qty' ? o.qty : o.due) !== h.nw)) return ordT('That order has changed since then, so I will not undo it.', 'Us order mein baad mein badlav hua hai, isliye wapas nahi karunga.');
+  ORD.pending = {id:o.id, ch:group.map(h => ({field:h.field, old:h.nw, nw:h.old})), undo:group.map(h => h.id)};
+  return ordProposal(o, ORD.pending.ch);
 }
 function ordHandle(text){
   const str = ordTok(text).join(' '), tk = str.split(' ').filter(Boolean);
   if (!tk.length) return ordT('I did not hear anything. Please say it again.', 'Kuch sunai nahi diya. Phir se boliye.');
   const d = ordDate(tk), nums = ordNums(tk.map((w,i) => d && i>=d.i && i<d.j ? '_' : w));
+  const again = ordRepeat(str) || ordHistAnswer(str, tk);
+  if (again) return again;
   // 1) waiting for which order
   if (ORD.ask){
     if (tk.some(w => ORD_NO.test(w))){ ORD.ask = null; return ordT('Okay, dropped. Nothing was changed.', 'Theek hai, chhod diya. Kuch nahi badla.'); }
@@ -188,10 +214,11 @@ function ordHandle(text){
       else if (n.length){ if (q) q.nw = n[n.length-1].v; else if (dt && n[0].v>=1 && n[0].v<=31 && !d){ const [y,m] = ordToday().split('-').map(Number); dt.nw = y+'-'+String(m).padStart(2,'0')+'-'+String(n[0].v).padStart(2,'0'); } else ch.push({field:'qty', old:o.qty, nw:n[n.length-1].v}); }
       ORD.pending = {id:o.id, ch}; return ordProposal(o, ch);
     }
-    if (yes && !no){ const p = ORD.pending; ORD.pending = null; ordApply(o, p.ch); return ordT('Saved. '+ordName(o)+': '+p.ch.map(c => c.field==='qty' ? 'quantity is now '+c.nw : 'delivery is now '+ordFmt(c.nw)).join(', ')+'.', 'Save ho gaya. '+ordName(o)+': '+p.ch.map(c => c.field==='qty' ? 'quantity ab '+c.nw+' hai' : 'delivery ab '+ordFmt(c.nw)+' hai').join(', ')+'.'); }
+    if (yes && !no){ const p = ORD.pending; ORD.pending = null; ordApply(o, p.ch, p.undo); return ordT('Saved. '+ordName(o)+': '+p.ch.map(c => c.field==='qty' ? 'quantity is now '+c.nw : 'delivery is now '+ordFmt(c.nw)).join(', ')+'.', 'Save ho gaya. '+ordName(o)+': '+p.ch.map(c => c.field==='qty' ? 'quantity ab '+c.nw+' hai' : 'delivery ab '+ordFmt(c.nw)+' hai').join(', ')+'.'); }
     return ordT('Say yes to save, no to cancel, or give the new value.', 'Save ke liye haan, cancel ke liye nahi, ya naya value boliye.');
   }
   // 3) a new request
+  if (!nums.length && !d && /\b(wapas|vapas|undo)\b/.test(str)) return ordUndo(str, tk);
   if (tk.some(w => ORD_YES.test(w)) && tk.length<=3 && !nums.length) return ordT('There is no change waiting to be saved.', 'Abhi save karne ke liye koi badlav nahi hai.');
   const isChange = tk.includes('jagah') || (nums.length && tk.some(w => /^(kar|karo|kardo|kijiye|badal|badlo|change|update|set)$/.test(w))) || (d && tk.some(w => /^(delivery|date|tarikh)$/.test(w)) && tk.some(w => /^(kar|karo|kijiye|badal|badlo|change|update)$/.test(w)));
   if (!isChange && tk.some(w => ORD_QW.test(w))) return ordDueAnswer(tk);
@@ -204,17 +231,22 @@ function ordHandle(text){
 }
 
 // ---- Speaking and listening ----
+// Google's Hindi voice sounds the most natural in Chrome. It is an online voice, so the reply text goes to Google; without it the first Hindi voice is used.
+const ordHindiVoice = vs => vs.find(v => v.name==='Google हिन्दी') || vs.find(v => /^hi/i.test(v.lang));
 function ordSpeakLocal(text){
   return new Promise(res => {
     if (!('speechSynthesis' in window)) return res();
-    const u = new SpeechSynthesisUtterance(text), vs = speechSynthesis.getVoices(), hi = ordLang()!=='en' && vs.find(v => /^hi/i.test(v.lang)), en = vs.find(v => /^en-IN/i.test(v.lang));
+    const u = new SpeechSynthesisUtterance(text), vs = speechSynthesis.getVoices(), hi = ordLang()!=='en' && ordHindiVoice(vs), en = vs.find(v => /^en-IN/i.test(v.lang));
     if (hi){ u.voice = hi; u.lang = hi.lang; } else if (en){ u.voice = en; u.lang = en.lang; }
     u.onend = u.onerror = res; speechSynthesis.speak(u);
   });
 }
 const ordSpeak = text => (typeof say==='function' && (db.settings.vbProfile || (db.settings.elKey && db.settings.elVoice))) ? say(text) : ordSpeakLocal(text);
 function ordSay(reply, speak){ ORD.log.push({who:'app', t:reply}); if (ORD.log.length>40) ORD.log.shift(); return speak ? ordSpeak(reply) : Promise.resolve(); }
-async function ordTurn(){     // records one sentence: starts when you speak, ends after about a second and a half of quiet
+// A sentence ends only after 2 full seconds of quiet, so a pause while thinking does not cut the speaker off.
+const ORD_QUIET = 2000, ORD_LONGEST = 60000, ORD_NOSPEECH = 12000;
+const ordTurnOver = (spoke, quiet, total) => spoke ? quiet >= ORD_QUIET || total >= ORD_LONGEST : total >= ORD_NOSPEECH;
+async function ordTurn(){     // records one sentence: starts when you speak, ends after about two seconds of quiet
   return new Promise(res => {
     const chunks = [], rec = new MediaRecorder(ORD.stream), buf = new Float32Array(ORD.an.fftSize), t0 = Date.now(); let spoke = false, last = t0;
     rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
@@ -228,8 +260,8 @@ async function ordTurn(){     // records one sentence: starts when you speak, en
       const bar = $('orlevel'), note = $('ornote');
       if (bar) bar.value = Math.min(1, rms*8);
       if (note) note.textContent = ordMicNote(peak, spoke, now-t0);
-      if (rms > ORD.thr){ spoke = true; last = now; }
-      if (!ORD.on || ORD.done || (spoke && now-last > 1500) || now-t0 > 20000 || (!spoke && now-t0 > 12000)){ clearInterval(iv); if (rec.state!=='inactive') rec.stop(); }
+      if (rms > (spoke ? ORD.thr*0.6 : ORD.thr)){ spoke = true; last = now; }     // once started, a softer voice still counts
+      if (!ORD.on || ORD.done || ordTurnOver(spoke, now-last, now-t0)){ clearInterval(iv); if (rec.state!=='inactive') rec.stop(); }
     }, 100);
   });
 }
@@ -251,6 +283,9 @@ async function ordStart(){
   ORD.on = true; ORD.idle = 0; ORD.msg = ''; ORD.heard = ''; ordLoop();
 }
 function ordStop(){ ORD.on = false; ORD.state = 'idle'; if ('speechSynthesis' in window) speechSynthesis.cancel(); if (ORD.stream) ORD.stream.getTracks().forEach(t => t.stop()); if (ORD.ctx) ORD.ctx.close().catch(()=>0); ORD.stream = ORD.ctx = ORD.an = null; render(); }
+// With no language the speech model assumes English and garbles Hindi, so Hinglish replies mean Hindi is heard.
+const ordHearLang = () => ordLang()==='en' ? 'english' : 'hindi';
+const ordClean = t => String(t||'').replace(/\[[^\]]*\]|\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();     // drops "[BLANK_AUDIO]", "(music)"
 async function ordLoop(){
   const buf = new Float32Array(ORD.an.fftSize), levels = [];
   for (let k = 0; k < 8 && ORD.on; k++){ await new Promise(r => setTimeout(r, 50)); ORD.an.getFloatTimeDomainData(buf); levels.push(Math.sqrt(buf.reduce((a,x) => a+x*x, 0)/buf.length)); }
@@ -261,7 +296,8 @@ async function ordLoop(){
     const blob = await ordTurn(); if (!ORD.on) break;
     if (!blob){ if (++ORD.idle >= 2){ ORD.msg = 'I heard nothing, so the microphone is off. Press the button to start again.'; break; } continue; }
     ORD.idle = 0; ORD.state = 'thinking'; render();
-    let text = ''; try { text = await transcribe(await toPCM(blob)); } catch(e){ ORD.msg = 'The speech model could not run: '+(e.message||'unknown error'); break; }
+    let text = ''; try { text = ordClean(await transcribe(await toPCM(blob), ordHearLang())); } catch(e){ ORD.msg = 'The speech model could not run: '+(e.message||'unknown error'); break; }
+    if (!text) continue;     // noise or silence is not a command
     ORD.heard = text; ORD.log.push({who:'you', t:text});
     const reply = ordHandle(text); ORD.state = 'speaking'; render();
     await ordSay(reply, true);      // the microphone is not recording while the app speaks
