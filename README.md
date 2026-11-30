@@ -55,6 +55,14 @@ node --test "test/*.test.mjs"
 ```
 GitHub Actions also checks that `docker compose up` serves the app without a `.env` file.
 
+## Known risks (read before judging)
+- **Authorship:** new code was written with AI coding tools, and much of the codebase is reused from the author's earlier ThinkSync Buddy app.
+- **Speech accuracy:** on cloned-voice test clips the speech model misheard several Hindi commands. One misheard amount was proposed as a quantity change. Read the question before saying yes. Accuracy with real speakers and noise is not measured.
+- **Demo video:** the voice is cloned, waiting time is cut, the rules were tuned to spellings seen on test clips, and most payment and vendor steps are typed and labelled as typed.
+- **Speed:** the speech model is a one-time download, and each sentence can take several seconds.
+- **Privacy:** spoken replies can use Google's online Hindi voice, so the reply text, including names and amounts, goes to Google.
+- **Limits:** the app sends no message and moves no money by itself; vendor entries cannot be undone by voice; reminder notifications with the app closed are not tested.
+
 ## Coming later (planned, not built yet)
 - Billing: invoices made from delivered orders.
 - GST compliance: GST details on bills and records that help with returns, to be checked with a tax professional.
