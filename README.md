@@ -55,6 +55,7 @@ GitHub Actions also checks that `docker compose up` serves the app without a `.e
 
 ## Limits (honest)
 - An early build. The sample orders are made up. By voice you can add an order, change its quantity, dispatch date or status, record an advance, ask what is due, late, still pending or changed, hear today's report or the list of commands, prepare a WhatsApp message draft (the app sends nothing; the link opens WhatsApp with the text for you to send), set an order reminder, undo the last change, and ask for a reply again. Every change waits for a yes. A new order accepts only a fixed list of items and colours, and the parsing follows fixed rules, not a language model. These newer commands are tested with typed sentences; real-voice testing is incomplete.
+- The order screen uses the Whisper `small` speech model, a larger one-time download than `base`, because `base` wrote some Hindi in Urdu letters. A few seconds' wait per sentence is normal. Some misspellings the model produced are accepted; these were tuned on cloned-voice test clips, so accuracy with real speakers is not established.
 - By default a spoken sentence ends when you press "I have finished" (limit two minutes); ending after two seconds of quiet is a setting.
 - Hindi speech in notes and meetings is meant to stay in Hindi, with an English translation under it. This is tested only with a stand-in speech model, **not yet with a real voice**.
 - Voice order changes understand Hinglish and Hindi phrasing, and simple English such as "change navy uniform from 120 to 150".

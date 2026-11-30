@@ -5,7 +5,7 @@
 MODS.orders = true;
 const ORD = {on:false, state:'idle', pending:null, ask:null, draft:null, note:null, log:[], heard:'', text:'', idle:0, stream:null, ctx:null, an:null, thr:0.02, busy:false};
 const ordTrk = () => (db.dbs||[]).find(d => d.title==='Customer orders');
-const ORD_AL = {sharma:['sharma','शर्मा'], metro:['metro','मेट्रो'], uniform:['uniform','यूनिफॉर्म','यूनिफार्म','यूनीफॉर्म'], shirt:['shirt','शर्ट','कमीज'], navy:['navy','नेवी','नीला','blue','नेवी ब्लू'], grey:['grey','gray','ग्रे','स्लेटी','धूसर'], white:['white','सफेद','सफ़ेद','वाइट','safed']};
+const ORD_AL = {sharma:['sharma','शर्मा'], metro:['metro','मेट्रो','मेक्रो'], uniform:['uniform','यूनिवार्म','यूनिफॉर्म','यूनिफार्म','यूनीफॉर्म'], shirt:['shirt','शर्ट','कमीज'], navy:['navy','नेवी','नेभी','नीला','blue','नेवी ब्लू'], grey:['grey','gray','ग्रे','स्लेटी','धूसर'], white:['white','सफेद','सफ़ेद','वाइट','safed']};
 const ordAl = v => { const w = String(v||'').toLowerCase().trim(), ws = w.split(/\s+/)[0]; return Array.from(new Set([w].concat(ORD_AL[w]||[], ORD_AL[ws]||[]).filter(Boolean))); };
 function ordPull(o){   // the order book is the "Customer orders" tracker; the voice screen reads and writes its rows
   const d = ordTrk(); if (!d) return; const pid = n => (d.props.find(p => p.name===n)||{}).id;
@@ -40,10 +40,14 @@ const ORD_NUMW = (() => {
   return o;
 })();
 const ORD_DEV = {'हाँ':'haan','हां':'haan','हा':'haan','जी':'ji','नहीं':'nahi','नही':'nahi','नहि':'nahi','कैंसल':'cancel','रद्द':'cancel','कल':'kal','परसों':'parso','परसो':'parso','आज':'aaj','जगह':'jagah','की':'ki','का':'ka','के':'ke','में':'mein','मे':'mein','कर':'kar','करो':'karo','कीजिए':'kijiye','सौ':'sau','हज़ार':'hazaar','हजार':'hazaar','ऑर्डर':'order','आर्डर':'order','ठीक':'theek','है':'hai','तारीख':'tarikh','तारीख़':'tarikh','डिलीवरी':'delivery','क्वांटिटी':'quantity','मात्रा':'quantity','क्या':'kya','कौन':'kaun','कौनसा':'kaunsa','कितना':'kitna','कितने':'kitne','भेजना':'bhejna','डिस्पैच':'dispatch','दिन':'din','बाद':'baad','को':'ko','तक':'tak','वाले':'wale','वाला':'wala','ऑल':'all','सही':'sahi','पक्का':'pakka','रुको':'ruko','रहने':'rehne','छोड़':'chhod','बदल':'badal','बदलो':'badlo','सेव':'save','ओके':'ok','ठीकहै':'theek','पिछला':'pichhla','वापस':'wapas','वापिस':'wapas','बदला':'badla','बदलाव':'badlav','हुआ':'hua','दोबारा':'dobara','दुबारा':'dobara','फिर':'phir','एडवांस':'advance','ऐडवांस':'advance','एडवान्स':'advance','नया':'naya','नई':'nayi','लिए':'liye','से':'se','बोलो':'bolo','बोलिए':'boliye','बोलिये':'boliye'};
+// Spellings the speech model produces, compared without the Hindi dot (nukta). "आ" is deliberately not read as yes.
+const ORD_HEARD = {'जार':'hazaar', 'हजार':'hazaar', 'सो':'sau', 'पाच':'paanch'};
+// "advance" is about money, so it is found even misspelt or glued to the next word ("advancedia"): it must never be read as a quantity
+const ordMoneySpelling = t => t.replace(/\badva?n[cs]e?(?=\s|$|d)/g, ' advance ').replace(/(एड\u093c?|ऐड\u093c?|ए\u095c|ऐ\u095c)वा(न्|ं|ँ)?[सश]/g, ' advance ');
 function ordTok(text){
   let t = String(text||'').toLowerCase().replace(/[०-९]/g, c => '०१२३४५६७८९'.indexOf(c));
   t = t.replace(/[^\p{L}\p{M}\p{N}\s]/gu, ' ').replace(/(\d)\s+(?=\d{3}\b)/g, '$1');
-  return t.split(/\s+/).filter(Boolean).map(w => ORD_DEV[w] || w);
+  return ordMoneySpelling(t).split(/\s+/).filter(Boolean).map(w => ORD_DEV[w] || ORD_HEARD[w.normalize('NFD').replace(/\u093c/g,'')] || w);
 }
 // Indian fraction words: dedh sau = 150, dhai sau = 250, sava sau = 125, saade teen sau = 350, paune do sau = 175.
 const ordKey = w => String(w||'').normalize('NFD').replace(/\u093C/g, '');      // so ढ़ matches with or without the dot
@@ -68,8 +72,8 @@ function ordWNum(tk, i){      // reads one number starting at token i: "150", "e
     else if (w==='hazaar' || w==='hajar' || w==='thousand'){ total += (cur||1)*1000; cur = 0; used = true; }
     else if (/^\d+$/.test(w) && !used){ cur = +w; used = true; }
     else if (ORD_NUMW[w]!==undefined && cur%100===0 && !/^\d+$/.test(w)){
-      if (w==='do' && !used && !(nx==='sau' || nx==='hazaar')) break;
-      if (w==='ek' && !used && !(nx==='sau' || nx==='hazaar')) break;       // "ek order" means "an order", not 1
+      if ((w==='do' || w==='दो') && !used && !(nx==='sau' || nx==='hazaar')) break;
+      if ((w==='ek' || w==='एक') && !used && !(nx==='sau' || nx==='hazaar')) break;       // "ek order" means "an order", not 1
       cur += ORD_NUMW[w]; used = true;
     } else break;
   }
@@ -317,7 +321,7 @@ function ordOne(str, tk){
 }
 
 // ---- A WhatsApp message draft. The app only writes it: the owner picks the contact and presses send ----
-const ORD_MSG = /\b(whatsapp|message|msg|sandesh)\b|व्हाट्सएप|व्हाट्सऐप|वॉट्सऐप|मैसेज|संदेश/;
+const ORD_MSG = /\b(whatsapp|message|msg|sandesh)\b|व्हाट्सएप|व्हाट्सऐप|वॉट्सऐप|वाट्सेप|वाट्सएप|मैसेज|मेसेज|मेसश|संदेश/;
 const ORD_STAGE = {'New':'order mil gaya hai', 'In production':'order ban raha hai', 'Ready':'order taiyar hai', 'Delivered':'order bhej diya gaya hai'};
 function ordMessageText(o){
   const what = o.qty+' '+o.colour.toLowerCase()+' '+o.item.toLowerCase();
@@ -488,7 +492,8 @@ async function ordLoop(){
     const blob = await ordTurn(); if (!ORD.on) break;
     if (!blob){ if (++ORD.idle >= 2){ ORD.msg = 'I heard nothing, so the microphone is off. Press the button to start again.'; break; } continue; }
     ORD.idle = 0; ORD.state = 'thinking'; render();
-    let text = ''; try { text = ordClean(await transcribe(await toPCM(blob), ordHearLang())); } catch(e){ ORD.msg = 'The speech model could not run: '+(e.message||'unknown error'); break; }
+    // 'small' model: the base one wrote Hindi in Urdu letters
+    let text = ''; try { text = ordClean(await transcribe(await toPCM(blob), ordHearLang(), undefined, 'transcribe', 'small')); } catch(e){ ORD.msg = 'The speech model could not run: '+(e.message||'unknown error'); break; }
     if (!text) continue;     // noise or silence is not a command
     ORD.heard = text; ORD.log.push({who:'you', t:text});
     const reply = ordHandle(text); ORD.state = 'speaking'; render();
