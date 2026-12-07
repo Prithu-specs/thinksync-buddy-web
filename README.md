@@ -9,6 +9,11 @@ Theme: **Livelihoods and small business** (India Runs on Voice, Scaler × Wispr 
 ## The problem
 An owner of a small workshop takes order changes, promises call-backs and meets buyers while their hands are busy. The details end up on paper, in chats to themselves or in memory, spread across places that do not connect.
 
+## Open it online
+<https://prithu-specs.github.io/thinksync-buddy-web/>
+
+On an iPhone, open it in Safari and choose **Share → Add to Home Screen**. It has not been tested on an iPhone yet. Use made-up data.
+
 ## Try it in four steps
 1. **Change an order.** Trackers → Customer orders → add the 3 sample orders → **Start talking**: "Gyan Deep wale navy order mein 120 ki jagah 150 kar do". The app reads the change back and saves only after "haan", keeping the old and new value.
 2. **Set a reminder.** In Notes, type or say: "Ramesh ko kal shaam 6 baje call karna yaad dilana". A task for tomorrow at 6 pm is created.
