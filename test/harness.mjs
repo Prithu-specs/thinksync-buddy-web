@@ -7,7 +7,7 @@ import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 
 export const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-export const MODULES = ['notes', 'talk', 'standin', 'voice', 'notebook', 'workspace', 'team', 'backup', 'orders', 'coach'];
+export const MODULES = ['notes', 'talk', 'standin', 'voice', 'notebook', 'workspace', 'team', 'backup', 'orders', 'gst', 'books', 'coach'];
 const read = f => fs.readFileSync(path.join(ROOT, 'src', f), 'utf8');
 
 // A forgiving stand-in for any DOM object: every property is another stand-in, every call returns one.

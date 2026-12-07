@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
-const MODULES = ['notes', 'talk', 'standin', 'voice', 'notebook', 'workspace', 'team', 'backup', 'orders', 'coach'];   // load order
+const MODULES = ['notes', 'talk', 'standin', 'voice', 'notebook', 'workspace', 'team', 'backup', 'orders', 'gst', 'books', 'coach'];   // load order
 const read = f => fs.readFileSync(path.join(ROOT, 'src', f), 'utf8');
 
 const script = [`const EDITION = "ThinkSync Buddy";`, read('core.js'), read('i18n.js').replace('/*TSB:TR*/{}', () => read('i18n.json').trim()), ...MODULES.map(m => read(m + '.js')), read('init.js'), 'startApp();'].join('\n');

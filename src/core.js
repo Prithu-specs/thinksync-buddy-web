@@ -19,9 +19,11 @@ const CATALOG = {
   team:    {title:'Channels', desc:'Private topic chats on this device: threads, reactions, pins, saved items, scheduled messages, /remind, status and Do Not Disturb. Nothing leaves the device.'},
   backup:  {title:'Protected backup', desc:'One encrypted backup file of everything, saved only on this device (or a folder you choose, such as an external drive). Only your passphrase opens it.'},
   orders:  {title:'Voice changes for order book', desc:'A workshop owner changes an order by speaking, hears the exact change read back, confirms or corrects it aloud, and asks what is due. Everything stays on this device.', needs:'workspace'},
+  gst:     {title:'GST (optional)', desc:'For GST users: sales invoices, GST split and input tax credit status on vendor bills, and the 45 day warning for Udyam vendors. It records what you say; it does not file returns.', needs:'orders'},
+  books:   {title:'Accounts', desc:'Sales, purchases, sundry debtors and creditors, and expenses such as CA, lawyer, medical and travel, by voice. A file for your CA.', needs:'orders'},
   coach:   {title:'Meeting coach', desc:'Ask what you missed after a meeting. Answers quote the transcript and say how sure they are. Also asks for consent before recording.', needs:'talk'},
   notebook:{title:'Notebooks', desc:'Add documents and notes as sources, then ask questions answered only from them, with citations.', needs:'talk'}};
-const ORDER = ['notes','talk','standin','voice','notebook','workspace','team','backup','orders','coach'];
+const ORDER = ['notes','talk','standin','voice','notebook','workspace','team','backup','orders','gst','books','coach'];
 const quickText = n => [n.title, n.b].concat((n.list||[]).map(i=>i.t), n.labels||[]).filter(Boolean).join(' ');
 const installed = n => !!MODS[n];
 const avail = n => installed(n) || (typeof LAZY!=='undefined' && !!LAZY[n]);
@@ -29,8 +31,8 @@ const has = n => installed(n) && !!(db.settings.mods||{})[n] && (!CATALOG[n].nee
 const needsWelcome = () => !db.settings.mods && (Object.keys(MODS).length > 1 || typeof LAZY!=='undefined');
 let WELCOME = {};
 function welcomeHtml(){
-  ORDER.filter(avail).forEach(n => { if (!(n in WELCOME)) WELCOME[n] = typeof LAZY==='undefined' || n==='notes'; });
-  const IC={notes:'📝',talk:'🎙️',standin:'🧑\u200d💼',voice:'🔊',notebook:'📚',workspace:'📊',team:'💬',backup:'🔒',orders:'📦'}, SH={notes:'Notes',talk:'Meetings',standin:'Stand-in',voice:'Voice',notebook:'Notebooks',workspace:'Trackers',team:'Topic Chats',backup:'Backup',orders:'Orders'};
+  ORDER.filter(avail).forEach(n => { if (!(n in WELCOME)) WELCOME[n] = n!=='gst' && (typeof LAZY==='undefined' || n==='notes'); });   // GST is only for those who choose it
+  const IC={notes:'📝',talk:'🎙️',standin:'🧑\u200d💼',voice:'🔊',notebook:'📚',workspace:'📊',team:'💬',backup:'🔒',orders:'📦'}, SH={notes:'Notes',talk:'Meetings',standin:'Stand-in',voice:'Voice',notebook:'Notebooks',workspace:'Trackers',team:'Topic Chats',backup:'Backup',orders:'Orders',gst:'GST',books:'Accounts'};
   return '<div class="wrap"><div class="h1">Pick your tools</div><div class="sub">Tap to choose. Add or remove any later.</div><div class="card">'+uiLangRow()+'</div>'+
     '<div class="wgrid">'+ORDER.filter(avail).map(n => '<label class="wtile" title="'+(CATALOG[CATALOG[n].needs||'x']?'Needs '+CATALOG[CATALOG[n].needs].title+'. ':'')+CATALOG[n].desc.replace(/"/g,'&quot;')+'"><input type="checkbox" data-wm="'+n+'"'+(WELCOME[n]?' checked':'')+'><span class="wic">'+(IC[n]||'✨')+'</span><b>'+(SH[n]||CATALOG[n].title)+'</b><i class="wok">✓</i></label>').join('')+'</div>'+
     '<button class="btn bigstart" data-act="welcomego">Start ▶</button></div>';
