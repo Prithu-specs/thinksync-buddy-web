@@ -107,3 +107,8 @@ test('"total 70000" sets the order value, not the quantity', () => { const a = m
 test('"total quantity 200 kar do" is still a quantity change', () => { const a = mk(); assert.match(say(a, 'Gyan Deep wale navy order mein total quantity 200 kar do'), /quantity 120 se 200/); });
 test('a 45 day vendor term is accepted', () => { const a = mk(); assert.match(say(a, 'vendor Gupta Traders ka 25000 ka bill 45 din'), /45/); assert.match(say(a, 'haan'), /Save|Saved/); });
 
+
+// ---- found 7 Dec: the app asked for the term and did not understand the answer ----
+const delivered = a => { for (const t of ['Gyan Deep wale navy order ka total 70000 hai', 'haan', 'Gyan Deep wale navy order deliver ho gaya', 'haan']) say(a, t); };
+for (const said of ['30 din', 'tees din', '30 दिन']) test(`"${said}" answers the payment term question`, () => { const a = mk(); delivered(a); assert.match(say(a, said), /Save kar doon/); assert.match(say(a, 'haan'), /Payment reminder .* laga diya/); });
+test('an unsupported term is asked again, and another command is not taken as a term', () => { const a = mk(); delivered(a); assert.match(say(a, '20 din'), /cash, 7, 15, 30/); assert.match(say(a, '15 din'), /Save kar doon/); say(a, 'nahi'); delivered(a); assert.match(say(a, 'Metro order mein 300 ki jagah 340 kar do'), /340/); });

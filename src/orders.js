@@ -205,6 +205,7 @@ function ordPaySync(o){       // keeps exactly one open payment reminder per del
   if (o.status!=='Delivered') return '';
   if (!o.total) return ordT(' Say the order amount, then I can set the payment reminder.', ' Order ka amount batayiye, tab payment reminder lagega.');
   if (!ordBalance(o)) return had ? ordT(' Fully paid, so the payment reminder is closed.', ' Poora payment ho gaya, reminder band kar diya.') : '';
+  if (o.terms==='') ORD.termFor = o.rowId;     // the next bare "30 din" answers this question
   if (o.terms==='') return ordT(' Balance ₹'+ordBalance(o)+'. Say the payment term: cash, 7, 15, 30, 45 or 60 days.', ' Baaki ₹'+ordBalance(o)+'. Payment term boliye: cash, 7, 15, 30, 45 ya 60 din.');
   const day = ordPayDay(o), [y,m,d] = day.split('-').map(Number);
   addReminderTask({task:'Payment ₹'+ordBalance(o)+' · '+o.buyer+' · '+o.id+' ('+ordTermsText(o.terms)+')', due:new Date(y, m-1, d, ORD_REMIND_HOUR).toISOString(), repeat:''}, 'Payment', ordPayTag(o));
@@ -633,7 +634,17 @@ function ordHandle(text){
     if (yes && !no){ const p = ORD.pending; ORD.pending = null; const extra = ordApply(o, p.ch, p.undo) || ''; return ordT('Saved. '+ordName(o)+': '+p.ch.map(ordNowIs).join(', ')+'.'+extra, 'Save ho gaya. '+ordName(o)+': '+p.ch.map(ordNowIs).join(', ')+'.'+extra); }
     return ordT('Say yes to save, no to cancel, or give the new value.', 'Save ke liye haan, cancel ke liye nahi, ya naya value boliye.');
   }
-  // 3) a new request
+  // 3) the answer to "say the payment term", given without naming the order again
+  if (ORD.termFor){
+    const o = ordStore().list.find(x => x.rowId === ORD.termFor), said = ordNums(tk), bare = tk.filter((w,i) => !said.some(n => i>=n.i && i<n.j) && !/^(din|days?|cash|nakad|payment|term|ka|ke|ki|hai|दिन|कैश|नकद|नक़द|पेमेंट|टर्म)$/.test(w)).length === 0;
+    ORD.termFor = null;
+    if (o && bare && tk.length){
+      const v = ordTermsSaid(str, tk);
+      if (v === null){ ORD.termFor = o.rowId; return ordPayHelp('terms'); }
+      ORD.pending = {id:o.id, ch:[{field:'terms', old:o.terms, nw:v}]}; return ordProposal(o, ORD.pending.ch);
+    }
+  }
+  // 4) a new request
   if (ORD_PAYASK(str) && !ORD_MSG.test(str)) return ordPayAnswer();
   const extra = ordExtra(str, tk);
   if (extra) return extra;
@@ -763,7 +774,7 @@ document.addEventListener('click', e => {
     case 'no': ordSend('cancel'); break;
     case 'copy': if (ORD.note && navigator.clipboard) navigator.clipboard.writeText(ORD.note.text).then(() => flash('Message copied')).catch(() => flash('Could not copy. Select the text and copy it.')); break;
     case 'hidenote': ORD.note = null; render(); break;
-    case 'seed': ordSeed(); ORD.pending = ORD.ask = ORD.draft = ORD.note = ORD.ven = ORD.acc = null; ORD.log = []; render(); break;
+    case 'seed': ordSeed(); ORD.pending = ORD.ask = ORD.draft = ORD.note = ORD.ven = ORD.acc = ORD.termFor = null; ORD.log = []; render(); break;
   }
 });
 document.addEventListener('input', e => { if (e.target.id==='ortext') ORD.text = e.target.value; });
