@@ -131,11 +131,23 @@ function gstTurn(rowId, yes, no){
 }
 
 // ---- screen: GSTINs are typed, because speaking 15 characters is not reliable ----
-function gstSaveVendor(name, gstin, type, udyam){
+const gstPhoneOk = p => !p || /^(\+91)?[6-9]\d{9}$/.test(p);
+const gstCleanPhone = p => String(p||'').replace(/[\s-]/g,'');
+// Name and phone only, for when GST is off. Any GST details already saved are kept.
+function venRegister(name, phone){
+  const n = String(name||'').trim(), p = gstCleanPhone(phone);
+  if (!n) return 'Write the vendor name.';
+  if (!gstPhoneOk(p)) return 'Write a 10 digit mobile number.';
+  gstStore().vendors[n.toLowerCase()] = {...gstInfo(n), phone:p}; save(); return 'Saved '+n+'.';
+}
+const venDirectory = () => Object.entries(gstStore().vendors).map(([n,v]) => '<div class="row"><span>'+esc(ordTitle(n))+(v.phone ? ' · '+esc(v.phone) : '')+(gstOn() ? ' · '+(v.type === 'composition' ? 'composition' : v.type === 'unregistered' ? 'no GST' : v.gstin ? esc(v.gstin) : 'GSTIN not added')+(v.udyam ? ' · Udyam' : '') : '')+'</span></div>').join('');
+function gstSaveVendor(name, gstin, type, udyam, phone){
   const n = String(name||'').trim(), g = String(gstin||'').trim().toUpperCase();
   if (!n) return 'Write the vendor name.';
   if (g && !gstinValid(g)) return 'That GSTIN is not valid. Check each character.';
-  gstStore().vendors[n.toLowerCase()] = {gstin:g, type:['regular','composition','unregistered'].includes(type) ? type : 'regular', udyam:!!udyam};
+  const p = gstCleanPhone(phone) || gstInfo(n).phone || '';
+  if (!gstPhoneOk(p)) return 'Write a 10 digit mobile number.';
+  gstStore().vendors[n.toLowerCase()] = {phone:p, gstin:g, type:['regular','composition','unregistered'].includes(type) ? type : 'regular', udyam:!!udyam};
   // an unpaid bill of a Udyam vendor is pulled in to the 45th day, and its reminder moves with it
   if (udyam) venList().filter(b => b.vendor.toLowerCase() === n.toLowerCase() && venBalance(b)).forEach(b => {
     const limit = ordAdd(b.billDate, 45); if (b.payBy <= limit) return;
@@ -145,17 +157,19 @@ function gstSaveVendor(name, gstin, type, udyam){
   save(); return 'Saved '+n+'.';
 }
 function gstCard(){
-  if (!gstOn()) return '';
+  const vname = '<input class="field" id="gst-name" aria-label="Vendor name" placeholder="Vendor name"><input class="field" id="gst-phone" aria-label="Vendor mobile, optional" placeholder="Mobile (optional)" inputmode="tel">';
+  if (!gstOn()) return '<div class="card"><h3>Vendors</h3><div class="add" style="flex-wrap:wrap">'+vname+'<button class="chip" data-gst="register">Save vendor</button></div>'+
+    (ORD.gstMsg ? '<div class="sub">'+esc(ORD.gstMsg)+'</div>' : '')+venDirectory()+'</div>'+gstSalesCard();
   const g = gstStore(), bills = venList().filter(b => b.tax);
   return '<div class="card"><h3>GST on purchases</h3>'+
     '<div class="add"><input class="field" id="gst-mine" aria-label="Your GSTIN" placeholder="Your GSTIN" value="'+esc(g.myGstin)+'"><button class="chip" data-gst="mine">Save mine</button></div>'+
     '<div class="sub">GST is optional. A vendor without GST needs only a name: say the bill with "bina GST", or just say the bill without a rate.</div>'+
-    '<div class="add" style="margin-top:8px;flex-wrap:wrap"><input class="field" id="gst-name" aria-label="Vendor name" placeholder="Vendor name"><input class="field" id="gst-gstin" aria-label="Vendor GSTIN" placeholder="Vendor GSTIN">'+
+    '<div class="add" style="margin-top:8px;flex-wrap:wrap">'+vname+'<input class="field" id="gst-gstin" aria-label="Vendor GSTIN" placeholder="Vendor GSTIN">'+
     '<select class="field" id="gst-type" aria-label="Vendor type"><option value="regular">Regular</option><option value="composition">Composition</option><option value="unregistered">Unregistered</option></select>'+
     '<label><input type="checkbox" id="gst-udyam"> Udyam micro or small</label><button class="chip" data-gst="vendor">Save vendor</button></div>'+
     (ORD.gstMsg ? '<div class="sub">'+esc(ORD.gstMsg)+'</div>' : '')+
     bills.map(b => '<div class="row"><span>'+esc(b.vendor)+' · '+b.id+' · '+esc(gstSplit(b.vendor, b.tax))+' · '+GST_CREDIT_TEXT[gstCredit(b)]+'</span></div>').join('')+
-    Object.entries(g.vendors).filter(v => v[1].type !== 'regular').map(v => '<div class="row"><span>'+esc(ordTitle(v[0]))+' · '+(v[1].type === 'composition' ? 'composition' : 'no GST')+(v[1].udyam ? ' · Udyam' : '')+'</span></div>').join('')+
+    venDirectory()+
     '<div class="sub">Some purchases from unregistered suppliers can carry reverse charge. Ask your accountant.</div>'+
     '<div class="sub">The app records the rate you say. It does not file returns. Confirm with your accountant.</div></div>'+gstSalesCard();
 }
@@ -165,12 +179,15 @@ document.addEventListener('click', e => {
   if (b.dataset.gst === 'mine'){ const g = val('gst-mine').trim().toUpperCase(); if (g && !gstinValid(g)) ORD.gstMsg = 'That GSTIN is not valid. Check each character.'; else { gstStore().myGstin = g; save(); ORD.gstMsg = 'Saved your GSTIN.'; } }
   else if (b.dataset.gst === 'buyer') ORD.gstMsg = gstSaveBuyer(val('gst-bname'), val('gst-bgstin'));
   else if (b.dataset.gst === 'get') return gstDownload(b.dataset.row);
-  else ORD.gstMsg = gstSaveVendor(val('gst-name'), val('gst-gstin'), val('gst-type'), (document.getElementById('gst-udyam')||{}).checked);
+  else if (b.dataset.gst === 'register') ORD.gstMsg = venRegister(val('gst-name'), val('gst-phone'));
+  else ORD.gstMsg = gstSaveVendor(val('gst-name'), val('gst-gstin'), val('gst-type'), (document.getElementById('gst-udyam')||{}).checked, val('gst-phone'));
   render();
 });
 
 // ---- sales: the invoice for a buyer, with or without a GSTIN ----
 const gstMyType = () => gstStore().myType || 'regular';
+// With the GST module off, billing still works: a plain bill with no tax and no GSTIN.
+const gstSellerType = () => gstOn() ? gstMyType() : 'off';
 const gstBuyers = () => { const g = gstStore(); return g.buyers = g.buyers || {}; };
 const gstInvoices = () => { const g = gstStore(); return g.invoices = g.invoices || {}; };
 const gstBuyer = name => gstBuyers()[String(name||'').toLowerCase()] || {gstin:''};
@@ -187,15 +204,16 @@ function gstNextNumber(date){
 }
 // What the invoice would say. A seller who is not a regular GST dealer cannot charge GST: it is a bill of supply.
 function gstSaleDraft(o, rate, extra, inter){
-  const charges = gstMyType() === 'regular', mine = gstStore().myGstin, theirs = gstBuyer(o.buyer).gstin;
+  const charges = gstSellerType() === 'regular', mine = gstStore().myGstin, theirs = gstBuyer(o.buyer).gstin;
   const a = charges ? gstAmounts({amount:o.total, rate, extra}) : {total:o.total, taxable:o.total, tax:0, rate:null};
   const igst = charges && (theirs ? theirs.slice(0,2) !== mine.slice(0,2) : !!inter), half = Math.ceil((a.tax||0)/2);
   // CGST and SGST on an invoice are always equal: an odd rupee goes into the tax, out of the value (or onto a "plus GST" total)
   if (!igst && a.tax % 2){ a.tax += 1; if (extra) a.total += 1; else a.taxable -= 1; }
   return {inter:!!inter, extra:!!extra, rowId:o.rowId, buyer:o.buyer, buyerGstin:theirs, item:[o.colour, o.item].filter(Boolean).join(' '), qty:o.qty, rate:a.rate, asked:rate, taxable:a.taxable, tax:a.tax||0, total:a.total,
-    cgst:igst ? 0 : half, sgst:igst ? 0 : half, igst:igst ? a.tax : 0, kind:charges ? 'Tax invoice' : 'Bill of supply'};
+    cgst:igst ? 0 : half, sgst:igst ? 0 : half, igst:igst ? a.tax : 0, kind:charges ? 'Tax invoice' : gstOn() ? 'Bill of supply' : 'Bill'};
 }
 function gstSaleText(d){
+  if (d.kind === 'Bill') return ordT('Bill', 'Bill')+', '+d.buyer+', '+d.qty+' '+d.item+'. '+ordT('Total', 'Kul')+' ₹'+d.total+'. '+ordT('GST is off, so no GST is on it. If you are GST registered, switch GST on first.', 'GST band hai, isliye bill par GST nahi hai. Aap GST registered hain to pehle GST on kijiye.');
   const tax = d.kind !== 'Tax invoice' ? ordT('You do not charge GST, so this is a bill of supply', 'Aap GST nahi lagate, isliye bill of supply banega') : (d.igst ? 'IGST ₹'+d.igst : 'CGST ₹'+d.cgst+' + SGST ₹'+d.sgst)+' ('+d.rate+'%)';
   const who = d.buyerGstin ? ordT('Buyer GSTIN is on it, so the buyer can claim the credit after you report it', 'Buyer ka GSTIN bill par hoga, aapki filing ke baad buyer credit le sakta hai') : ordT('Buyer has no GSTIN'+(d.kind!=='Tax invoice'?'':d.igst?'; taken as a sale to another state':'; taken as a sale in your own state'), 'Buyer ka GSTIN nahi hai'+(d.kind!=='Tax invoice'?'':d.igst?'; doosre state ki bikri maani hai':'; aapke hi state ki bikri maani hai'));
   const same = d.inter && d.buyerGstin && !d.igst && d.kind==='Tax invoice' ? ' '+ordT('The buyer GSTIN is from your own state, so IGST does not apply.', 'Buyer ka GSTIN aapke hi state ka hai, isliye IGST nahi lagega.') : '';
@@ -203,8 +221,8 @@ function gstSaleText(d){
 }
 function gstInvoiceFile(inv){
   const g = gstStore();
-  return [inv.kind.toUpperCase()+'  '+inv.no, 'Date: '+inv.date, '', 'From: '+(g.myName||'(add your business name)'), 'GSTIN: '+(gstMyType()==='unregistered' ? 'not registered' : g.myGstin||'(add)'), '',
-    'To: '+inv.buyer, 'GSTIN: '+(inv.buyerGstin||'unregistered buyer'), '', 'Item: '+inv.item, 'HSN/SAC: '+(g.hsn||'(add)'), 'Quantity: '+inv.qty, 'Value: Rs '+inv.taxable,
+  return [inv.kind.toUpperCase()+'  '+inv.no, 'Date: '+inv.date, '', 'From: '+(g.myName||'(add your business name)'), ...(inv.kind==='Bill' ? [] : ['GSTIN: '+(gstMyType()==='unregistered' ? 'not registered' : g.myGstin||'(add)')]), '',
+    'To: '+inv.buyer, ...(inv.kind==='Bill' ? [] : ['GSTIN: '+(inv.buyerGstin||'unregistered buyer')]), '', 'Item: '+inv.item, ...(inv.kind==='Bill' ? [] : ['HSN/SAC: '+(g.hsn||'(add)')]), 'Quantity: '+inv.qty, 'Value: Rs '+inv.taxable,
     ...(inv.kind==='Tax invoice' ? (inv.igst ? ['IGST '+inv.rate+'%: Rs '+inv.igst] : ['CGST '+inv.rate/2+'%: Rs '+inv.cgst, 'SGST '+inv.rate/2+'%: Rs '+inv.sgst]) : gstMyType()==='composition' ? ['Composition taxable person, not eligible to collect tax on supplies'] : []),
     'Total: Rs '+inv.total, '', 'Draft made by ThinkSync Buddy. Check addresses and other required details with your accountant before issuing.'].join('\n');
 }
@@ -213,7 +231,7 @@ function gstSaleStart(o, rate, extra, inter){
   const done = gstInvoices()[o.rowId];
   if (done) return ordT('This order already has '+done.no+', ₹'+done.total+'.', 'Is order ka '+done.no+' pehle se bana hai, ₹'+done.total+'.');
   if (!o.total) return ordT('Say the order amount first, for example "'+o.buyer+' order total 70000".', 'Pehle order ka amount boliye, jaise "'+o.buyer+' order ka total 70000".');
-  if (gstMyType() === 'regular'){
+  if (gstSellerType() === 'regular'){
     if (!gstinValid(gstStore().myGstin)) return ordT('Add your GSTIN first, or choose "Not registered" in the GST box.', 'Pehle apna GSTIN jodiye, ya GST box mein "Not registered" chuniye.');
     if (rate === null){ ORD.ven = {sale:{rowId:o.rowId, extra, inter}}; return ordT('Which GST rate? Say "5 percent GST", or "0 percent" if exempt.', 'GST rate boliye: jaise "5 percent GST", ya exempt ho to "0 percent GST".'); }
     if (!gstRateOk(rate)){ ORD.ven = {sale:{rowId:o.rowId, extra, inter}}; return ordT(rate+'% is not a current GST rate. Say one of '+gstRateList()+'.', rate+'% abhi ka GST rate nahi hai. Inmein se boliye: '+gstRateList()+'.'); }
@@ -240,7 +258,7 @@ function gstSaleTurn(s, tk, yes, no){
   gstInvoices()[s.rowId] = inv;
   if (o.total !== s.total) ordApply(o, [{field:'total', old:o.total, nw:s.total}]);     // "plus GST" raises what the buyer owes
   save();
-  return ordT('Saved. '+inv.no+', ₹'+inv.total+'. Download it from the GST box.', 'Save ho gaya. '+inv.no+', ₹'+inv.total+'. GST box se download kijiye.');
+  return ordT('Saved. '+inv.no+', ₹'+inv.total+'. Download it from Sales invoices.', 'Save ho gaya. '+inv.no+', ₹'+inv.total+'. Sales invoices se download kijiye.');
 }
 function gstDownload(rowId){
   const inv = gstInvoices()[rowId], name = inv.no.replace(/\//g,'-')+'.txt', text = gstInvoiceFile(inv);
@@ -248,13 +266,13 @@ function gstDownload(rowId){
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], {type:'text/plain'})); a.download = name; a.click();
 }
 function gstSalesCard(){
-  const g = gstStore(), opt = (v, t) => '<option value="'+v+'"'+(gstMyType()===v?' selected':'')+'>'+t+'</option>';
+  const g = gstStore(), on = gstOn(), opt = (v, t) => '<option value="'+v+'"'+(gstMyType()===v?' selected':'')+'>'+t+'</option>';
   return '<div class="card"><h3>Sales invoices</h3>'+
-    '<div class="add" style="flex-wrap:wrap"><select class="field" data-gstmetype aria-label="My GST registration">'+opt('regular','My GST: Regular')+opt('composition','My GST: Composition')+opt('unregistered','My GST: Not registered')+'</select>'+
-    '<input class="field" data-gstset="myName" aria-label="Business name" placeholder="Business name" value="'+esc(g.myName||'')+'"><input class="field" data-gstset="hsn" aria-label="HSN or SAC code" placeholder="HSN/SAC code" value="'+esc(g.hsn||'')+'"></div>'+
-    '<div class="add" style="margin-top:8px;flex-wrap:wrap"><input class="field" id="gst-bname" aria-label="Buyer name" placeholder="Buyer name"><input class="field" id="gst-bgstin" aria-label="Buyer GSTIN, optional" placeholder="Buyer GSTIN (optional)"><button class="chip" data-gst="buyer">Save buyer</button></div>'+
-    Object.values(gstInvoices()).map(i => '<div class="row"><span>'+esc(i.no)+' · '+esc(i.buyer)+' · ₹'+i.total+' · '+(i.tax ? 'GST ₹'+i.tax : 'no GST')+' · '+(i.buyerGstin ? 'buyer has GSTIN' : 'unregistered buyer')+'</span><button class="chip" data-gst="get" data-row="'+i.rowId+'">Download</button></div>').join('')+
-    '<div class="sub">Say "Gyan Deep navy order ka invoice banao 5 percent GST". A buyer without a GSTIN needs no setup.</div></div>';
+    '<div class="add" style="flex-wrap:wrap">'+(on ? '<select class="field" data-gstmetype aria-label="My GST registration">'+opt('regular','My GST: Regular')+opt('composition','My GST: Composition')+opt('unregistered','My GST: Not registered')+'</select>' : '')+
+    '<input class="field" data-gstset="myName" aria-label="Business name" placeholder="Business name" value="'+esc(g.myName||'')+'">'+(on ? '<input class="field" data-gstset="hsn" aria-label="HSN or SAC code" placeholder="HSN/SAC code" value="'+esc(g.hsn||'')+'">' : '')+'</div>'+
+    (on ? '<div class="add" style="margin-top:8px;flex-wrap:wrap"><input class="field" id="gst-bname" aria-label="Buyer name" placeholder="Buyer name"><input class="field" id="gst-bgstin" aria-label="Buyer GSTIN, optional" placeholder="Buyer GSTIN (optional)"><button class="chip" data-gst="buyer">Save buyer</button></div>' : '')+
+    Object.values(gstInvoices()).map(i => '<div class="row"><span>'+esc(i.no)+' · '+esc(i.buyer)+' · ₹'+i.total+' · '+(i.tax ? 'GST ₹'+i.tax : 'no GST')+(i.kind === 'Bill' ? '' : ' · '+(i.buyerGstin ? 'buyer has GSTIN' : 'unregistered buyer'))+'</span><button class="chip" data-gst="get" data-row="'+i.rowId+'">Download</button></div>').join('')+
+    '<div class="sub">'+(on ? 'Say "Gyan Deep navy order ka invoice banao 5 percent GST". A buyer without a GSTIN needs no setup.' : 'Say "Gyan Deep navy order ka bill banao".')+'</div></div>';
 }
 document.addEventListener('change', e => { const d = e.target.dataset || {};
   if (d.gstmetype !== undefined){ gstStore().myType = e.target.value; save(); render(); }

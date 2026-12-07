@@ -9,6 +9,14 @@
 | GST (optional module, off unless chosen) | CGST + SGST or IGST; current rates (0, 3, 5, 18, 40%); old rates refused or flagged; clothes rate warning; GSTIN check; vendors with and without GST; input credit status; 45 day warning for Udyam vendors; sales invoice or bill of supply as a draft |
 | Accounts | Sales, purchases, sundry debtors and creditors; CA, lawyer, medical, travel, rent, salary, electricity and other expenses; business type (proprietorship, partnership, LLP, private and public limited) with a yearly checklist; entries are cancelled, never erased; CSV for the accountant |
 
+## The four items the demo video called "planned"
+| Item | Now | Still missing |
+|---|---|---|
+| Billing | Bill or invoice from an order by voice, with GST on or off | Addresses; PDF |
+| GST compliance | CGST, SGST, IGST, input credit status, sales and purchase registers in the accountant's file | No return filing; accountant review |
+| Vendor registration | Name, mobile, and with GST on: GSTIN, type, Udyam | No bank or UPI details |
+| Full business accounts | Debtors, creditors, expenses, cash and bank, CSV | Opening balances, profit and loss, balance sheet |
+
 ## Not tested
 Tests use typed sentences. The new GST and accounts commands have **not** been tested with a real voice. GST and legal points come mostly from secondary sources and need a chartered accountant's check.
 

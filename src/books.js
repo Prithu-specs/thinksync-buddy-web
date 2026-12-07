@@ -37,7 +37,7 @@ const booksMode = str => /\b(bank|upi|online|cheque|check|gpay|phonepe|paytm|nef
 // Every entry is [debit account, credit account, amount, party], so the two sides always agree.
 function booksEntries(){
   const out = [], add = (dr, cr, amt, party) => { if (amt > 0) out.push([dr, cr, amt, party||'']); };
-  const gst = typeof gstOn==='function' && gstOn(), invoices = gst ? gstInvoices() : {}, credit = gst && gstMyType()==='regular';
+  const gst = typeof gstOn==='function' && gstOn(), invoices = typeof gstInvoices==='function' ? gstInvoices() : {}, credit = gst && gstMyType()==='regular';
   ordStore().list.forEach(o => {
     const inv = invoices[o.rowId], total = inv ? inv.total : o.total;
     if (inv || (o.status==='Delivered' && total)){      // a sale is booked when billed or delivered, not when ordered
@@ -125,10 +125,19 @@ function booksTurn(str, tk){
 }
 
 // ---- screen and export ----
+// Sales and purchase registers: what the accountant needs to prepare the returns. Nothing is filed from here.
+function booksRegisters(){
+  if (typeof gstInvoices!=='function') return [];
+  return [['Sales register'], ['Invoice','Date','Type','Buyer','Buyer GSTIN','Value','Rate %','CGST','SGST','IGST','Total'],
+    ...Object.values(gstInvoices()).map(i => [i.no, i.date, i.kind, i.buyer, i.buyerGstin||'', i.taxable, i.rate===null ? '' : i.rate, i.cgst, i.sgst, i.igst, i.total]), [],
+    ['Purchase register'], ['Bill','Date','Vendor','Vendor GSTIN','Vendor phone','Value','GST','Total'],
+    ...venList().map(v => [v.id, v.billDate, v.vendor, gstInfo(v.vendor).gstin, gstInfo(v.vendor).phone||'', v.amount-v.tax, v.tax, v.amount])];
+}
 function booksCsv(){
   const bal = booksBalances(), cell = v => '"'+String(v).replace(/^([=+\-@])/, "'$1").replace(/"/g,'""')+'"', row = a => a.map(cell).join(',');
   return [row(['Account','Debit','Credit']), ...Object.entries(bal).filter(e => e[1]).map(([a,v]) => row([a, v>0?v:'', v<0?-v:''])), '',
     row(['Debit account','Credit account','Amount','Party']), ...booksEntries().map(row), '',
+    ...booksRegisters().map(r => r.length ? row(r) : ''), '',
     row(['Business type', BOOKS_TYPES[booksType()].name]), row(['Expense date','Head','Amount','Paid by','Entered at','Cancelled at']), ...booksStore().exp.map(x => row([x.date, booksName(x.head), x.amount, x.mode, x.at||'', x.cancelled||'']))].join('\n');
 }
 function booksDownload(){

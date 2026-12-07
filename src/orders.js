@@ -593,7 +593,7 @@ function ordHandle(text){
     if (!ORD.pending && !ORD.ask && booksExpenseAsked(str)) return booksStart(str, tk);
   }
   if (!ORD.pending && !ORD.draft && !ORD.ask && typeof gstOn==='function' && gstOn() && gstAsked(str)) return gstSummary();
-  if (!ORD.pending && !ORD.draft && !ORD.ask && typeof gstOn==='function' && gstOn() && gstSaleAsked(str) && !venAbout(str)) return gstSale(str, tk);
+  if (!ORD.pending && !ORD.draft && !ORD.ask && typeof gstSale==='function' && gstSaleAsked(str) && !venAbout(str)) return gstSale(str, tk);
   if (!ORD.pending && !ORD.draft && !ORD.ask && venAbout(str)) return venHandle(str, tk);
   if (ORD.pending && ORD.pending.remind) return ordReminderTurn(str, tk);
   // 1) waiting for which order
