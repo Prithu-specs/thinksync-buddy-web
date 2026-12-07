@@ -124,7 +124,7 @@ async function fastStt(pcm, lang, langs, translate){
     const bytes = new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength);
     const r = await TAURI.core.invoke('stt_transcribe', bytes, {headers:{'x-language':STT_ISO[lang] || (lang && lang.length===2 ? lang : ''), 'x-allowed':(langs||[]).join(','), 'x-translate':translate ? '1' : '0'}});
     V.lastLang = r.language||''; return r.text;
-  } catch(e){ console.warn('fast speech engine:', e); vmsg('The fast speech engine had a problem. Using the standard one…'); return null; }
+  } catch(e){ console.warn('fast speech engine:', e); holdTrail('fast engine error: '+String(e).slice(0,120)); vmsg('The fast speech engine had a problem. Using the standard one…'); return null; }
 }
 // ---- Hindi stays Hindi, with its English translation under it ----
 // With no language given, the in-page model assumes English and turns Hindi into English. So the language is
@@ -210,7 +210,7 @@ async function processAudio(blob, mode, pid, later, rid, more){
   try {
     if (mode==='hold' && HOLD.skip){ HOLD.skip = false; await aqDel(rid); await aqLoad(); V.state = 'idle'; V.msg = ''; render(); holdBar(''); return; }   // a quick tap, not speech
     const auto = mode==='hold' && db.settings.holdLang!=='settings';   // hold-to-dictate: the language is recognised from what you say
-    const pcm = await toPCM(blob), translate = mode==='hold' && !!db.settings.holdTranslate;
+    const heard = await toPCM(blob), pcm = (mode==='hold' || mode==='dictate') ? nearVoice(heard) : heard, translate = mode==='hold' && !!db.settings.holdTranslate;
     let text = (mode==='hold' || mode==='dictate') ? await fastStt(pcm, auto ? '' : sttLang(), auto ? holdLangs() : [], translate) : null;
     let translation = '', noTranslation = false;
     if (text===null && mode!=='hold'){ const h = await heardSpeech(pcm); text = h.text; translation = h.translation; noTranslation = !!h.failed; }
@@ -529,6 +529,18 @@ document.addEventListener('change', e => { const el = e.target; if (el.dataset &
 
 // ---- Hold-to-dictate anywhere (native app only): hold a key (Option on Mac, Ctrl+Shift on Windows), speak, let go, and the words are typed where the cursor is ----
 // Ideas for the options (key, tap or hold, languages you speak, microphone, sounds, history, typing method) follow Handy (MIT licence, github.com/cjpais/Handy).
+// Film or TV talk behind you is quieter at the microphone than your own voice. Keep the loud, close voice: trim the quieter
+// sound before and after it and turn it down in the gaps. Cannot help when the background is as loud as you are.
+function nearVoice(pcm){
+  const F = 320, n = Math.floor(pcm.length/F); if (n < 10) return pcm;
+  const e = []; for (let i = 0; i < n; i++){ let s = 0; for (let j = i*F; j < (i+1)*F; j++) s += pcm[j]*pcm[j]; e.push(Math.sqrt(s/F)); }
+  const th = [...e].sort((a,b) => a-b)[Math.floor(n*0.9)]*0.4;
+  const keep = new Array(n).fill(false); for (let i = 0; i < n; i++) if (e[i] >= th) for (let k = Math.max(0, i-8); k <= Math.min(n-1, i+12); k++) keep[k] = true;
+  const a = keep.indexOf(true), z = keep.lastIndexOf(true); if (a < 0) return pcm;
+  const out = pcm.slice(a*F, (z+1)*F); for (let i = a; i <= z; i++) if (!keep[i]) for (let j = (i-a)*F; j < (i-a+1)*F; j++) out[j] *= 0.1;
+  return out;
+}
+function holdTrail(line){ if (typeof TAURI!=='undefined' && TAURI) try { Promise.resolve(TAURI.core.invoke('ptt_log', {line})).catch(()=>{}); } catch(e){} }
 const HOLD = {down:false, starting:false, upAt:0, fast:false, skip:false, cancelled:false, t0:0, st:null, msg:'', bt:null, wd:null, mics:[]};
 const HOLD_OS = /Mac/i.test(navigator.platform) ? 'mac' : /Win/i.test(navigator.platform) ? 'win' : 'other';
 const HOLD_KEYS = {mac:[['option','Option'],['roption','Right Option'],['control','Control'],['rcommand','Right Cmd'],['fn','Fn']], win:[['ctrlshift','Ctrl + Shift'],['ralt','Right Alt'],['rctrl','Right Ctrl']]};
@@ -551,7 +563,7 @@ function holdMirror(m){   // show what the app is doing, so the bar never sits t
   holdBar('work', t);
 }
 async function holdWarm(){   // load the speech model ahead of time, so the first dictation is not slow
-  if (await fastReady()){ try { await TAURI.core.invoke('stt_warm'); return; } catch(e){} }
+  if (await fastReady()){ try { await TAURI.core.invoke('stt_warm'); return; } catch(e){ holdTrail('fast engine warm error: '+String(e).slice(0,110)); } }
   transcribe(new Float32Array(16000), 'en', undefined, undefined, holdModel()).catch(()=>{});
 }
 async function holdType(text){
@@ -586,10 +598,116 @@ function cmdParse(raw){
   for (const [re,v] of CMD_VIEWS) if (new RegExp('^(?:'+re.source+')$', 'i').test(t)) return {k:'open', v};
   return null;
 }
+// ---- Gemma as the planner for the one key: free speech becomes a few steps the app already knows. It runs on this
+// computer only (Ollama), never the online AI service, and nothing it plans is saved until the person says yes. ----
+const AGENT = {queue:[], wait:false, inScreen:false};
+const AGENT_MANY = /\b(and|then|also|aur|phir|plus|more|extra|less|fewer|zyada|kam)\b|और|फिर|ज़्यादा|कम/i;
+const AGENT_YES = /^\W*(yes|yeah|yep|haan|haa|han|ha|ok|okay|save it|do it|हाँ|हां|ठीक है)\b|^\W*(हाँ|हां)/i, AGENT_NO = /^\W*(no|nope|nahi|nahin|cancel|stop|नहीं)\b|^\W*नहीं/i;
+const agentOrders = () => typeof ordHandle==='function' && has('orders');
+const agentOrderBusy = () => agentOrders() && !!(ORD.pending || ORD.ask || ORD.draft || ORD.ven || ORD.acc || ORD.note);
+function agentPrompt(raw){
+  const list = agentOrders() ? ordStore().list.slice(0, 30).map(o => o.buyer+' | '+o.colour+' '+o.item+' | quantity '+o.qty+' | delivery '+o.due) : [];
+  return {system:'You turn what a small workshop owner said (English, Hindi or Hinglish) into steps for their app. Reply with JSON only: {"steps":[{"do":"order","say":"..."}]}. "do" is one of: order, task, note, open, meeting_start, meeting_stop. '+
+    'For order, "say" is one plain English sentence in exactly one of these forms: "<buyer> <colour> order from <old quantity> to <new quantity>" | "<buyer> <colour> order delivery <day month>" | "<buyer> <colour> order total <amount>" | "<buyer> <colour> order delivered" | "<buyer> <colour> order advance <amount>" | "New order for <buyer>, <quantity> <colour> <item>, delivery <day month>". When they ask for more or fewer pieces, work out the new quantity from the order list. '+
+    'For task, "say" is the thing to do with its time, in the words used. For note, "say" is the text. For open, "say" is one of home, quick, tasks, meetings, dbs, settings, pages. Never invent a step, name, number or date. If nothing fits, reply with one note step holding the exact words.',
+    user:'Today is '+new Date().toDateString()+'.\nOrders:\n'+(list.join('\n') || '(none)')+'\nThey said: '+raw};
+}
+function agentSteps(text){   // only steps of a known kind, with something to say, at most five
+  try { const j = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}')+1));
+    return (j.steps||[]).map(x => ({do:String(x.do||''), say:String(x.say||'').trim()})).filter(x => /^meeting_(start|stop)$/.test(x.do) || (/^(order|task|note|open)$/.test(x.do) && x.say)).slice(0, 5);
+  } catch(e){ return []; }
+}
+async function agentPlan(raw){   // null when Gemma is not there, is too slow, or answers nonsense: the fixed rules then do the work
+  let timer;
+  try {
+    const stop = new AbortController(); timer = setTimeout(() => stop.abort(), 40000);
+    const models = (await (await fetch(OLLAMA+'/api/tags', {signal:stop.signal})).json()).models.map(m => m.name);
+    const model = GEMMAS.find(m => models.includes(m)); if (!model) return null;   // listed local models only, never a ":cloud" one
+    holdBar('work', 'Thinking…');
+    const p = agentPrompt(raw);
+    const r = await fetch(OLLAMA+'/api/chat', {method:'POST', signal:stop.signal, body:JSON.stringify({model, stream:false, think:false, keep_alive:'30m', options:{temperature:0, num_ctx:4096}, messages:[{role:'system',content:p.system},{role:'user',content:p.user}]})});
+    if (!r.ok) return null;
+    const steps = agentSteps((await r.json()).message.content); return steps.length ? steps : null;
+  } catch(e){ holdTrail('agent: Gemma not used ('+(e && e.name || 'error')+')'); return null; }
+  finally { clearTimeout(timer); }
+}
+function agentWarm(){   // start loading Gemma while the person is still speaking
+  fetch(OLLAMA+'/api/tags').then(r => r.json()).then(j => { const names = j.models.map(m => m.name), model = GEMMAS.find(m => names.includes(m)); if (model) return fetch(OLLAMA+'/api/generate', {method:'POST', body:JSON.stringify({model, keep_alive:'30m', options:{num_ctx:4096}})}); }).catch(()=>{});
+}
+const agentLabel = x => ({task:'task: ', note:'note: ', open:'open ', order:'order: '}[x.do] || '') + (x.do==='meeting_start' ? 'start the meeting' : x.do==='meeting_stop' ? 'stop the meeting' : x.say);
+function agentDo(x){
+  const c = x.do==='open' ? {k:'open', v:x.say} : x.do==='meeting_start' ? {k:'meet'} : x.do==='meeting_stop' ? {k:'stopmeet'} : {k:x.do, text:x.say};
+  return cmdRun(c);
+}
+function agentNext(){   // runs the confirmed steps; stops at an order, which has its own read-back and yes
+  const done = [];
+  while (AGENT.queue.length){
+    const x = AGENT.queue.shift();
+    if (x.do==='order' && agentOrders()){ const r = orderSpoken(x.say); return (done.length ? 'Done: '+done.join('; ')+'. ' : '')+r.replace(/^Done: /, done.length ? '' : 'Done: '); }
+    agentDo(x); done.push(agentLabel(x));
+  }
+  return done.length ? 'Done: '+done.join('; ') : 'Done.';
+}
+function agentApply(steps, raw){
+  if (steps.length===1 && steps[0].do==='note') return agentDo({do:'note', say:raw});   // nothing to act on: keep their own words
+  const first = steps.findIndex(x => x.do==='order' && agentOrders());
+  if (first>=0){
+    AGENT.queue = steps.filter((x,i) => i!==first); AGENT.wait = false;
+    const rest = AGENT.queue.length ? ' Then also '+AGENT.queue.map(agentLabel).join('; ')+'.' : '';
+    return orderSpoken(steps[first].say)+rest;
+  }
+  AGENT.queue = steps.slice(); AGENT.wait = true;
+  const reply = 'I will '+steps.map(agentLabel).join('; ')+'. Say yes to save.';
+  if (!AGENT.inScreen && typeof ordSay==='function') ordSay(reply, true);
+  return reply;
+}
+async function agentTurn(raw, c){   // returns null to let the fixed rules handle the sentence
+  if (AGENT.wait){
+    AGENT.wait = false;
+    if (AGENT_YES.test(raw)) return agentNext();
+    if (AGENT_NO.test(raw)){ AGENT.queue = []; return 'Done: dropped. Nothing was saved.'; }
+    AGENT.queue = [];   // something new was said: forget the old plan
+  }
+  if (agentOrderBusy()){
+    if (!AGENT.queue.length) return null;
+    const dropped = AGENT_NO.test(raw), reply = orderSpoken(raw);
+    if (dropped){ AGENT.queue = []; return reply; }
+    return agentOrderBusy() ? reply : reply+' '+agentNext().replace(/^Done: /, '');
+  }
+  AGENT.queue = [];
+  const explicit = c && (c.k==='note' || c.k==='task' || c.k==='blanknote');
+  if (explicit || (!AGENT_MANY.test(raw) && (c || orderSentence(raw, c)))) return null;   // simple sentences stay fast
+  const steps = await agentPlan(raw);
+  return steps ? agentApply(steps, raw) : null;
+}
+// ---- One key for everything: decide whether a spoken sentence belongs to the order book ----
+const ORDER_TALK = /\b(orders?|bills?|invoices?|vendors?|suppliers?|payments?|paisa|paise|rupees|delivery|delivered|quantity|advance|udhaa?r|kharcha|expenses?|fees?|salary|debtors?|creditors?)\b|ऑर्डर|बिल|पेमेंट|डिलीवरी|खर्च/i;
+function orderSentence(raw, c){
+  if (typeof ordHandle!=='function' || !has('orders')) return false;
+  if (c && !(c.k==='remind' && ORDER_TALK.test(raw))) return false;   // "add a note", "open tasks" and the like stay what they are
+  if (ORD.pending || ORD.ask || ORD.draft || ORD.ven || ORD.acc || ORD.note) return true;   // an answer to the app's question
+  const x = String(raw||'').toLowerCase();
+  if (ORD.termFor && /\b(din|days?|cash|nakad)\b|दिन/.test(x)) return true;   // the payment term the app just asked for
+  return ORDER_TALK.test(x) || ordStore().list.some(o => x.includes(o.buyer.toLowerCase().split(' ')[0]));
+}
+function orderSpoken(raw){   // show the order screen with what was understood; nothing is saved until the person says yes
+  if (AGENT.inScreen) return 'Done: '+ordHandle(raw);   // already on that screen, which shows and speaks the reply itself
+  const d = ordTrk(); if (d){ WS.db = d.id; WS.vid = ''; WS.row = ''; WS.panel = ''; s.view = 'db'; s.q = ''; }
+  ORD.heard = raw; ORD.log.push({who:'you', t:raw});
+  const reply = ordHandle(raw); render(); ordSay(reply, true);
+  try { if (TAURI){ const w = TAURI.window.getCurrentWindow(); w.show().then(() => w.setFocus()).catch(()=>{}); } } catch(e){}
+  return 'Done: '+reply;
+}
 async function holdCommand(raw){
   holdHistAdd('[command] '+raw);
   if (HOLD.cancelled) return 'Cancelled.';
-  const c = cmdParse(raw); if (!c) return 'Did not catch a command: “'+(raw.length>50 ? raw.slice(0,50)+'…' : raw)+'”';
+  const c = cmdParse(raw);
+  const planned = await agentTurn(raw, c); if (planned !== null) return planned;
+  if (orderSentence(raw, c)) return orderSpoken(raw);
+  if (!c){   // nothing is thrown away: what could not be placed becomes a sticky note
+    if (!has('notes') || !String(raw||'').trim()) return 'Did not catch a command.';
+    cmdRun({k:'note', text:raw}); return 'Done: saved to Sticky notes';
+  }
   if (c.k==='tool'){ const r = await agentTool(c.name, c.args); return (r.ok ? 'Done: ' : '')+r.result; }
   return cmdRun(c);
 }
@@ -765,6 +883,8 @@ if (TAURI){
   });
   TAURI.core.invoke('ptt_enable', {on:!!db.settings.holdOn, key:holdKey()}).catch(()=>{});
   setTimeout(() => { if (db.settings.holdOn) holdWarm(); }, 6000);
+  // The first microphone open can hang for ever while this window is hidden, so open it once at start-up, while it is on screen, and close it at once
+  setTimeout(() => { if (db.settings.holdOn && V.state==='idle') navigator.mediaDevices.getUserMedia({audio:micConstraint()}).then(m => { m.getTracks().forEach(x => x.stop()); holdTrail('microphone checked at start'); }, e => holdTrail('microphone check failed: '+(e && e.name || 'unknown'))); }, 1500);
   setInterval(() => { if (db.settings.holdOn && s.view==='settings') holdStatus(); }, 2500);
   document.addEventListener('click', async e => {
     const b = e.target.closest && e.target.closest('button[data-hold], button[data-holdkey], button[data-holdmode], button[data-holdlng], button[data-holdlang], button[data-holdmodel], button[data-holdengine], button[data-holdtr], button[data-holdsound], button[data-holdmethod], button[data-holdspace], button[data-holdenter], button[data-holdcmd], button[data-holdcopy]'); if (!b) return;

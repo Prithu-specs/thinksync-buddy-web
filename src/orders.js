@@ -732,15 +732,32 @@ async function ordLoop(){
     if (!blob){ if (++ORD.idle >= 2){ ORD.msg = 'I heard nothing, so the microphone is off. Press the button to start again.'; break; } continue; }
     ORD.idle = 0; ORD.state = 'thinking'; render();
     // 'small' model: the base one wrote Hindi in Urdu letters
-    let text = ''; try { text = ordClean(await transcribe(await toPCM(blob), ordHearLang(), undefined, 'transcribe', 'small')); } catch(e){ ORD.msg = 'The speech model could not run: '+(e.message||'unknown error'); break; }
+    let text = ''; try { const heard = await toPCM(blob); text = ordClean(await transcribe(typeof nearVoice==='function' ? nearVoice(heard) : heard, ordHearLang(), undefined, 'transcribe', 'small')); } catch(e){ ORD.msg = 'The speech model could not run: '+(e.message||'unknown error'); break; }
     if (!text) continue;     // noise or silence is not a command
     ORD.heard = text; ORD.log.push({who:'you', t:text});
-    const reply = ordHandle(text); ORD.state = 'speaking'; render();
+    const reply = await ordRoute(text); ORD.state = 'speaking'; render();
     await ordSay(reply, true);      // the microphone is not recording while the app speaks
   }
   ordStop();
 }
-function ordSend(text){ text = String(text||'').trim(); if (!text) return; ORD.heard = text; ORD.log.push({who:'you', t:text}); const r = ordHandle(text); ordSay(r, false); ORD.text = ''; render(); }
+// What is said or typed on this screen: orders as before, and also notes, tasks and (with Gemma on this computer) several things at once
+function ordRoute(text){   // answers at once for an order, so only the longer routes wait
+  if (typeof agentTurn!=='function') return ordHandle(text);
+  const c = cmdParse(text), explicit = !!c && (c.k==='note' || c.k==='task' || c.k==='blanknote');
+  const own = explicit || (!!c && c.k==='remind' && !ORDER_TALK.test(text) && !agentOrderBusy());
+  const screen = run => { AGENT.inScreen = true; try { return run(); } finally { AGENT.inScreen = false; } };
+  if (AGENT.wait || AGENT.queue.length || (!explicit && !agentOrderBusy() && AGENT_MANY.test(text))) return (async () => {
+    AGENT.inScreen = true;
+    try { const r = await agentTurn(text, c); return r===null ? (own ? cmdRun(c) : ordHandle(text)).replace(/^Done: /, '') : r.replace(/^Done: /, ''); }
+    finally { AGENT.inScreen = false; }
+  })();
+  return screen(() => own ? cmdRun(c).replace(/^Done: /, '') : ordHandle(text));
+}
+function ordSend(text){
+  text = String(text||'').trim(); if (!text) return; ORD.heard = text; ORD.log.push({who:'you', t:text}); ORD.text = '';
+  const done = r => { ordSay(r, false); render(); }, r = ordRoute(text);
+  return r && r.then ? r.then(done) : done(r);
+}
 
 // ---- Screen ----
 function ordVoiceCard(){

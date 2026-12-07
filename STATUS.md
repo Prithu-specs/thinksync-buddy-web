@@ -17,6 +17,12 @@
 | Vendor registration | Name, mobile, and with GST on: GSTIN, type, Udyam | No bank or UPI details |
 | Full business accounts | Debtors, creditors, expenses, cash and bank, CSV | Opening balances, profit and loss, balance sheet |
 
+## Voice additions (7 December, evening)
+- The order screen's box and **Start talking** also take "add a note" and "add a task".
+- Quieter background talk is trimmed before speech is turned into text. It does not help when the background is nearly as loud as the speaker.
+- Several things in one sentence are planned by Gemma only when the app is run locally with Ollama on the same computer. The hosted page uses fixed rules, so say one thing at a time there.
+- Not tested with a real voice or on a phone.
+
 ## Not tested
 Tests use typed sentences. The new GST and accounts commands have **not** been tested with a real voice. GST and legal points come mostly from secondary sources and need a chartered accountant's check.
 
