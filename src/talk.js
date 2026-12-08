@@ -676,7 +676,8 @@ async function agentTurn(raw, c){   // returns null to let the fixed rules handl
   }
   AGENT.queue = [];
   const explicit = c && (c.k==='note' || c.k==='task' || c.k==='blanknote');
-  if (explicit || (!AGENT_MANY.test(raw) && (c || orderSentence(raw, c)))) return null;   // simple sentences stay fast
+  const many = AGENT_MANY.test(raw.replace(/(\bplus\b|प्लस)(?=.{0,20}(gst|जीएसटी))/gi, ' '));   // "plus 5 percent GST" is a rate, not a second request
+  if (explicit || (!many && (c || orderSentence(raw, c)))) return null;   // simple sentences stay fast
   const steps = await agentPlan(raw);
   return steps ? agentApply(steps, raw) : null;
 }
