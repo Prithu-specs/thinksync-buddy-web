@@ -4382,7 +4382,8 @@ function ordMessageText(o){
   const from = typeof gstStore==='function' && gstStore().myName || '', inv = typeof gstInvoices==='function' ? gstInvoices()[o.rowId] : null;
   const bill = inv ? '\n'+(inv.kind==='Bill of supply' ? 'Bill of supply ' : 'Invoice ')+inv.no+' dated '+ordFmt(inv.date)+': ₹'+inv.total+(inv.tax ? ' (GST ₹'+inv.tax+' shamil)' : '')+'.' : '';
   const sent = inv && (inv.courier || inv.docket) ? '\n'+[inv.courier && 'Transport: '+inv.courier, inv.docket && 'Docket no: '+inv.docket].filter(Boolean).join(', ')+'.' : '';
-  return 'Namaste '+o.buyer+' ji,\nAapka '+what+' ka '+(inv && inv.docket ? ORD_STAGE.Delivered : ORD_STAGE[o.status]||'order darj hai')+' ('+o.id+').'+date+paid+bill+sent+'\nDhanyavaad.'+(from ? '\n'+from : '');
+  const how = inv && inv.instr ? '\nDelivery instructions: '+inv.instr : '';
+  return 'Namaste '+o.buyer+' ji,\nAapka '+what+' ka '+(inv && inv.docket ? ORD_STAGE.Delivered : ORD_STAGE[o.status]||'order darj hai')+' ('+o.id+').'+date+paid+bill+sent+how+'\nDhanyavaad.'+(from ? '\n'+from : '');
 }
 const ordWaLink = text => 'https://wa.me/?text='+encodeURIComponent(text);
 function ordMakeMessage(str, tk){
@@ -4390,6 +4391,7 @@ function ordMakeMessage(str, tk){
   const wantsPay = ORD_PAYWORD.test(str);
   if (wantsPay && !ordBalance(one.order)) return ordT('No balance is recorded for '+one.order.id+'. Set the order amount first.', one.order.id+' par koi baaki rakam darj nahi hai. Pehle order ka amount darj karein.');
   ORD.note = {id:one.order.id, text:wantsPay ? ordPayText(one.order) : ordMessageText(one.order)};
+  if (typeof gstPrepare==='function') gstPrepare(one.order.rowId);
   return ordT('The message for '+one.order.buyer+' is ready on the screen. Nothing has been sent. Check it, then send it yourself.', one.order.buyer+' ka message screen par taiyar hai. Kuch bheja nahi gaya hai. Padhkar aap khud bhejiye.');
 }
 
@@ -4937,7 +4939,7 @@ function gstPrintHtml(inv){
   const line = (label, v) => v ? '<div>'+label+esc(v)+'</div>' : '';
   const party = (title, name, addr, gstin) => '<td class="party"><small>'+title+'</small><b>'+esc(name)+'</b>'+line('', addr)+line('GSTIN/UIN : ', gstin)+(plain ? '' : line('State Name : ', state))+'</td>';
   const cell = (label, v) => '<td><small>'+label+'</small><b>'+esc(v||'')+'</b></td>';
-  const grid = [['Invoice No.', inv.no, 'Dated', date], ['Delivery Note', '', 'Mode/Terms of Payment', order.terms === 0 ? 'Cash' : order.terms ? order.terms+' Days' : ''], ["Buyer's Order No.", order.id, 'Dated', ''], ['Dispatch Doc No.', inv.docket, 'Delivery Note Date', ''], ['Dispatched through', inv.courier, 'Destination', '']];
+  const grid = [['Invoice No.', inv.no, 'Dated', date], ['Delivery Note', '', 'Mode/Terms of Payment', order.terms === 0 ? 'Cash' : order.terms ? order.terms+' Days' : ''], ["Buyer's Order No.", order.id, 'Dated', ''], ['Dispatch Doc No.', inv.docket, 'Delivery Note Date', ''], ['Dispatched through', inv.courier, 'Destination', ''], ['Terms of Delivery', inv.instr, 'Reference No.', '']];
   const seller = '<td rowspan="'+(grid.length)+'" class="seller"><div class="party"><b>'+esc(g.myName||'')+'</b>'+line('', g.myAddr)+line('GSTIN/UIN : ', mine)+(mine ? line('State Name : ', gstState(mine)) : '')+'</div><div class="party rule"><small>Consignee (Ship to)</small><b>'+esc(inv.buyer)+'</b>'+line('', buyer.addr)+line('GSTIN/UIN : ', inv.buyerGstin)+'</div><div class="party rule"><small>Buyer (Bill to)</small><b>'+esc(inv.buyer)+'</b>'+line('', buyer.addr)+line('GSTIN/UIN : ', inv.buyerGstin)+(plain ? '' : line('State Name : ', state))+line('Place of Supply : ', plain ? '' : state.split(',')[0])+'</div></td>';
   const head = '<table class="head">'+grid.map((r,i) => '<tr>'+(i ? '' : seller)+cell(r[0], r[1])+cell(r[2], r[3])+'</tr>').join('')+'</table>';
   const taxes = !taxed ? [] : inv.igst ? [['IGST', inv.rate, inv.igst]] : [['CGST', inv.rate/2, inv.cgst], ['SGST', inv.rate/2, inv.sgst]];
@@ -4982,10 +4984,16 @@ function gstMakePdf(rowId){
   GST_SEND.busy = rowId; render();
   gstPdfFile(gstInvoices()[rowId]).then(file => { GST_SEND.files[rowId] = file; }).catch(() => flash('Could not make the PDF. The first time needs internet.')).finally(() => { GST_SEND.busy = ''; render(); });
 }
+// Make the PDF as soon as the draft opens, so sending is one press. A press on the button retries if this fails.
+function gstPrepare(rowId){
+  if (window.__TAURI__ || !window.HTMLIFrameElement || !gstInvoices()[rowId] || GST_SEND.files[rowId] || GST_SEND.busy) return;
+  setTimeout(() => gstMakePdf(rowId), 0);
+}
 const gstSendFiles = rowId => [GST_SEND.files[rowId], GST_SEND.docket[rowId]].filter(Boolean);
 function gstSaveFile(file){ const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click(); }
 function gstShare(rowId){
   const files = gstSendFiles(rowId), data = {files, text:ORD.note ? ORD.note.text : ''};
+  if (data.text && navigator.clipboard) navigator.clipboard.writeText(data.text).catch(() => {});   // WhatsApp can drop the text beside files: paste it
   if (navigator.canShare && navigator.canShare(data)) navigator.share(data).catch(e => { if (e && e.name !== 'AbortError') flash('Sharing did not work. Use Download, then attach in WhatsApp.'); });
   else { files.forEach(gstSaveFile); flash('Saved. Attach the files in WhatsApp yourself.'); }
 }
@@ -4993,12 +5001,12 @@ function gstShareHtml(note){
   const o = ordById(note.id), inv = o && gstInvoices()[o.rowId];
   if (!inv || window.__TAURI__) return '';
   const id = esc(o.rowId), ready = GST_SEND.files[o.rowId], docket = GST_SEND.docket[o.rowId];
-  return '<div class="add" style="margin-top:8px;flex-wrap:wrap">'+(ready ? '<button class="chip" data-gst="share" data-row="'+id+'">Share message + '+gstSendFiles(o.rowId).length+' file(s)</button><button class="chip" data-gst="savepdf" data-row="'+id+'">Download PDF</button>' : '<button class="chip" data-gst="pdf" data-row="'+id+'">'+(GST_SEND.busy===o.rowId ? 'Making the PDF…' : 'Attach invoice PDF')+'</button>')+
-    '</div><div class="sub" style="margin:6px 0 0">'+(docket ? 'Courier docket attached: '+esc(docket.name)+'.' : 'To add the courier docket, use "Docket photo or PDF" under Sales invoices.')+' "Open in WhatsApp" carries the text only.</div>';
+  return '<div class="add" style="margin-top:8px;flex-wrap:wrap">'+(ready ? '<button class="btn" data-gst="share" data-row="'+id+'">Send on WhatsApp with invoice PDF'+(docket ? ' + docket' : '')+'</button><button class="chip" data-gst="savepdf" data-row="'+id+'">Download PDF</button>' : '<button class="chip" data-gst="pdf" data-row="'+id+'">'+(GST_SEND.busy===o.rowId ? 'Making the PDF…' : 'Attach invoice PDF')+'</button>')+
+    '</div><div class="sub" style="margin:6px 0 0">'+(docket ? 'Courier docket attached: '+esc(docket.name)+'.' : 'To add the courier docket, use "Docket photo or PDF" under Sales invoices.')+' Choose WhatsApp, then the contact. The message is also copied: paste it if it does not appear. "Open in WhatsApp" carries the text only.</div>';
 }
 function gstWhatsApp(rowId){
   const o = ordStore().list.find(x => x.rowId === rowId); if (!o) return;
-  ORD.note = {id:o.id, text:ordMessageText(o)}; delete GST_SEND.files[rowId]; render();
+  ORD.note = {id:o.id, text:ordMessageText(o)}; delete GST_SEND.files[rowId]; render(); gstPrepare(rowId);
 }
 function gstDownload(rowId){
   const inv = gstInvoices()[rowId], name = inv.no.replace(/\//g,'-')+'.txt', text = gstInvoiceFile(inv);
@@ -5012,7 +5020,7 @@ function gstSalesCard(){
     '<input class="field" data-gstset="myName" aria-label="Business name" placeholder="Business name" value="'+esc(g.myName||'')+'"><input class="field" data-gstset="myAddr" aria-label="Business address" placeholder="Business address" value="'+esc(g.myAddr||'')+'">'+'<input class="field" data-gstset="myBank" aria-label="Bank details for the invoice" placeholder="Bank, A/c no., IFSC" value="'+esc(g.myBank||'')+'">'+(on ? '<input class="field" data-gstset="hsn" aria-label="HSN or SAC code" placeholder="HSN/SAC code" value="'+esc(g.hsn||'')+'">' : '')+'</div>'+
     '<div class="add" style="margin-top:8px;flex-wrap:wrap"><input class="field" id="gst-bname" aria-label="Buyer name" placeholder="Buyer name"><input class="field" id="gst-baddr" aria-label="Buyer address" placeholder="Buyer address">'+(on ? '<input class="field" id="gst-bgstin" aria-label="Buyer GSTIN, optional" placeholder="Buyer GSTIN (optional)">' : '')+'<button class="chip" data-gst="buyer">Save buyer</button></div>'+
     Object.values(gstInvoices()).map(i => '<div class="row"><span>'+esc(i.no)+' · '+esc(i.buyer)+' · ₹'+i.total+' · '+(i.tax ? 'GST ₹'+i.tax : 'no GST')+(i.kind === 'Bill' ? '' : ' · '+(i.buyerGstin ? 'buyer has GSTIN' : 'unregistered buyer'))+'</span><span>'+(window.__TAURI__ ? '' : '<button class="chip" data-gst="print" data-row="'+i.rowId+'">Print / PDF</button> ')+'<button class="chip" data-gst="get" data-row="'+i.rowId+'">Download</button> <button class="chip" data-gst="wa" data-row="'+i.rowId+'">WhatsApp</button></span></div>'+
-      '<div class="add" style="flex-wrap:wrap;margin:6px 0 10px"><input class="field" data-gstdoc="courier" data-row="'+i.rowId+'" aria-label="Courier or transport" placeholder="Courier / transport" value="'+esc(i.courier||'')+'"><input class="field" data-gstdoc="docket" data-row="'+i.rowId+'" aria-label="Docket or LR number" placeholder="Docket / LR no." value="'+esc(i.docket||'')+'"><label class="chip">Docket photo or PDF<input type="file" accept="image/*,application/pdf" data-gstfile="'+i.rowId+'" hidden></label></div>').join('')+
+      '<div class="add" style="flex-wrap:wrap;margin:6px 0 10px"><input class="field" data-gstdoc="courier" data-row="'+i.rowId+'" aria-label="Courier or transport" placeholder="Courier / transport" value="'+esc(i.courier||'')+'"><input class="field" data-gstdoc="docket" data-row="'+i.rowId+'" aria-label="Docket or LR number" placeholder="Docket / LR no." value="'+esc(i.docket||'')+'"><input class="field" data-gstdoc="instr" data-row="'+i.rowId+'" aria-label="Delivery instructions" placeholder="Delivery instructions" value="'+esc(i.instr||'')+'"><label class="chip">Docket photo or PDF<input type="file" accept="image/*,application/pdf" data-gstfile="'+i.rowId+'" hidden></label></div>').join('')+
     '<div class="sub">'+(on ? 'Say "Gyan Deep navy order ka invoice banao 5 percent GST". A buyer without a GSTIN needs no setup.' : 'Say "Gyan Deep navy order ka bill banao".')+'</div></div>';
 }
 document.addEventListener('change', e => { const d = e.target.dataset || {};
