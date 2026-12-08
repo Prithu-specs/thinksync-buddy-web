@@ -233,6 +233,7 @@ function render(){
   document.querySelector('.sec').hidden = !has('notes');
   $('tree').innerHTML = !has('notes') ? '' : pageTree('', 0);
   $('tabbar').innerHTML = nb('home','Home')+(has('notes')?nb('pages','Notepad')+nb('quick','Notes')+nb('tasks','Tasks'):'')+(has('talk')&&!has('notes')?nb('meetings','Meetings'):'')+(has('notebook')?nb('notebooks','Notebooks'):'')+nb('settings','Settings');
+  if (typeof dockPlace==='function') dockPlace();   // the bottom menu is drawn now, so the floating bar can keep clear of it
   $('warn').hidden = storageOK;
   const now = new Date(), M = $('main'); let h = '';
 

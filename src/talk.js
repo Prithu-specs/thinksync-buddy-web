@@ -467,10 +467,13 @@ function dockBuild(){
   setInterval(dockTick, 1000);
   dockDraw();
 }
+// The floating bar stays above the phone's bottom menu: barTop is 0 when that menu is not shown
+const dockTop = (y, h, view, barTop) => Math.max(0, Math.min(y*(view-h), barTop ? barTop-h-6 : view-h));
 function dockPlace(){
   const d = DOCK.el; if (!d || DOCK.pip) return; d.classList.remove('v'); d.style.right = d.style.bottom = 'auto';
   const x = DOCK.pos.x ?? 0.5, y = DOCK.pos.y ?? 0.96;
-  d.style.left = Math.max(0, x*(innerWidth-d.offsetWidth))+'px'; d.style.top = Math.max(0, y*(innerHeight-d.offsetHeight))+'px';
+  d.style.left = Math.max(0, x*(innerWidth-d.offsetWidth))+'px'; const bar = $('tabbar'), barTop = bar && bar.offsetHeight ? bar.getBoundingClientRect().top : 0;
+  d.style.top = dockTop(y, d.offsetHeight, innerHeight, barTop)+'px';
 }
 function dockDraw(){
   const d = DOCK.el; if (!d) return;
