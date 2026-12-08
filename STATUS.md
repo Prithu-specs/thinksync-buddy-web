@@ -27,7 +27,7 @@
 - After one visit the app opens without internet, and the speech library is kept after its first use. Checked: the page reloads with the local server stopped. **Not yet checked:** speaking with the internet switched off, and on a phone.
 
 ## Added 8 December
-- Invoice: business and buyer address, and **Print / PDF** (web only).
+- Invoice: **Print / PDF** (web only) in the Tally-style layout: Tax Invoice, Bill of Supply or plain Invoice, HSN tax table, amount in words, bank details.
 - Order screen: **To dispatch** list (late, today, tomorrow, later).
 
 ## Not tested
