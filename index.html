@@ -4600,6 +4600,15 @@ function ordSend(text){
 }
 
 // ---- Screen ----
+// What has to go out, grouped by day, so it is visible without asking.
+function ordDispatchGroups(){
+  const today = ordToday(), next = ordAdd(today, 1), open = ordStore().list.filter(x => x.status !== 'Delivered' && x.due).sort((a,b) => a.due<b.due?-1:1);
+  return [['Late', open.filter(x => x.due < today)], ['Today', open.filter(x => x.due === today)], ['Tomorrow', open.filter(x => x.due === next)], ['Later', open.filter(x => x.due > next)]].filter(g => g[1].length);
+}
+function ordDispatchCard(){
+  const groups = ordDispatchGroups();
+  return groups.length ? '<div class="card"><h3>🚚 To dispatch</h3>'+groups.map(g => g[1].map(x => '<div class="row"><span><b>'+g[0]+'</b> · '+esc(x.buyer+' · '+[x.colour, x.item].filter(Boolean).join(' ')+' · '+x.qty)+'</span><span>'+esc(ordFmt(x.due)+' · '+(x.status||''))+'</span></div>').join('')).join('')+'</div>' : '';
+}
 function ordVoiceCard(){
   const st = ordStore(), today = ordToday(), p = ORD.pending, po = p && ordById(p.id);
   const sorted = [...st.list].sort((a,b) => a.due<b.due?-1:1);
@@ -4618,7 +4627,7 @@ function ordVoiceCard(){
     (ORD.log.length?'<div class="card"><h3>Conversation</h3>'+ORD.log.slice(-8).map(m => '<div class="row"><span><b>'+(m.who==='you'?'You':'App')+':</b> '+esc(m.t)+'</span></div>').join('')+'</div>':'')+
     '<div class="card"><h3>Test without the microphone</h3><div class="sub" style="margin:0 0 8px">Type what you would say. It uses exactly the same steps as speaking.</div><div class="add"><input class="field" id="ortext" placeholder="Gyan Deep wale navy order mein 120 ki jagah 150 kar do" value="'+esc(ORD.text)+'" aria-label="Typed test sentence"><button class="chip" data-or="send">Send</button></div></div>'+
     (sorted.length?'':'<div class="card"><h3>No orders yet</h3><div class="sub" style="margin:0 0 8px">Press Add order, or add 3 sample orders to try the voice change.</div><div class="add"><button class="chip" data-or="seed">Add 3 sample orders</button></div></div>')+
-    '<div class="card"><h3>Changes made by voice</h3>'+(st.hist.length?st.hist.slice(0,12).map(h => '<div class="row"><span>'+esc(h.name)+' · '+(h.field==='new' ? 'new order, quantity '+h.nw : ORD_FIELD[h.field]+' '+ordVal(h.field, h.old)+' → '+ordVal(h.field, h.nw))+' · '+new Date(h.t).toLocaleString()+'</span></div>').join(''):'<div class="sub">No changes yet. Every saved change is listed here with the old and new value.</div>')+'</div>';
+    ordDispatchCard()+'<div class="card"><h3>Changes made by voice</h3>'+(st.hist.length?st.hist.slice(0,12).map(h => '<div class="row"><span>'+esc(h.name)+' · '+(h.field==='new' ? 'new order, quantity '+h.nw : ORD_FIELD[h.field]+' '+ordVal(h.field, h.old)+' → '+ordVal(h.field, h.nw))+' · '+new Date(h.t).toLocaleString()+'</span></div>').join(''):'<div class="sub">No changes yet. Every saved change is listed here with the old and new value.</div>')+'</div>';
 }
 document.addEventListener('click', e => {
   const b = e.target.closest && e.target.closest('button[data-or]'); if (!b) return;
@@ -4818,7 +4827,8 @@ document.addEventListener('click', e => {
   const b = e.target.closest && e.target.closest('button[data-gst]'); if (!b) return;
   const val = id => (document.getElementById(id)||{}).value || '';
   if (b.dataset.gst === 'mine'){ const g = val('gst-mine').trim().toUpperCase(); if (g && !gstinValid(g)) ORD.gstMsg = 'That GSTIN is not valid. Check each character.'; else { gstStore().myGstin = g; save(); ORD.gstMsg = 'Saved your GSTIN.'; } }
-  else if (b.dataset.gst === 'buyer') ORD.gstMsg = gstSaveBuyer(val('gst-bname'), val('gst-bgstin'));
+  else if (b.dataset.gst === 'buyer') ORD.gstMsg = gstSaveBuyer(val('gst-bname'), val('gst-bgstin'), val('gst-baddr'));
+  else if (b.dataset.gst === 'print') return gstPrint(b.dataset.row);
   else if (b.dataset.gst === 'get') return gstDownload(b.dataset.row);
   else if (b.dataset.gst === 'register') ORD.gstMsg = venRegister(val('gst-name'), val('gst-phone'));
   else ORD.gstMsg = gstSaveVendor(val('gst-name'), val('gst-gstin'), val('gst-type'), (document.getElementById('gst-udyam')||{}).checked, val('gst-phone'));
@@ -4833,11 +4843,11 @@ const gstBuyers = () => { const g = gstStore(); return g.buyers = g.buyers || {}
 const gstInvoices = () => { const g = gstStore(); return g.invoices = g.invoices || {}; };
 const gstBuyer = name => gstBuyers()[String(name||'').toLowerCase()] || {gstin:''};
 
-function gstSaveBuyer(name, gstin){
+function gstSaveBuyer(name, gstin, addr){
   const n = String(name||'').trim(), g = String(gstin||'').trim().toUpperCase();
   if (!n) return 'Write the buyer name.';
   if (g && !gstinValid(g)) return 'That GSTIN is not valid. Check each character.';
-  gstBuyers()[n.toLowerCase()] = {gstin:g}; save(); return 'Saved buyer '+n+'.';
+  const old = gstBuyer(n); gstBuyers()[n.toLowerCase()] = {gstin:g || old.gstin, addr:String(addr||'').trim() || old.addr || ''}; save(); return 'Saved buyer '+n+'.';
 }
 function gstNextNumber(date){
   const y = +date.slice(0,4), start = +date.slice(5,7) >= 4 ? y : y-1, fy = String(start).slice(2)+'-'+String(start+1).slice(2);
@@ -4862,8 +4872,8 @@ function gstSaleText(d){
 }
 function gstInvoiceFile(inv){
   const g = gstStore();
-  return [inv.kind.toUpperCase()+'  '+inv.no, 'Date: '+inv.date, '', 'From: '+(g.myName||'(add your business name)'), ...(inv.kind==='Bill' ? [] : ['GSTIN: '+(gstMyType()==='unregistered' ? 'not registered' : g.myGstin||'(add)')]), '',
-    'To: '+inv.buyer, ...(inv.kind==='Bill' ? [] : ['GSTIN: '+(inv.buyerGstin||'unregistered buyer')]), '', 'Item: '+inv.item, ...(inv.kind==='Bill' ? [] : ['HSN/SAC: '+(g.hsn||'(add)')]), 'Quantity: '+inv.qty, 'Value: Rs '+inv.taxable,
+  return [inv.kind.toUpperCase()+'  '+inv.no, 'Date: '+inv.date, '', 'From: '+(g.myName||'(add your business name)'), 'Address: '+(g.myAddr||'(add)'), ...(inv.kind==='Bill' ? [] : ['GSTIN: '+(gstMyType()==='unregistered' ? 'not registered' : g.myGstin||'(add)')]), '',
+    'To: '+inv.buyer, 'Address: '+(gstBuyer(inv.buyer).addr||'(add)'), ...(inv.kind==='Bill' ? [] : ['GSTIN: '+(inv.buyerGstin||'unregistered buyer')]), '', 'Item: '+inv.item, ...(inv.kind==='Bill' ? [] : ['HSN/SAC: '+(g.hsn||'(add)')]), 'Quantity: '+inv.qty, 'Value: Rs '+inv.taxable,
     ...(inv.kind==='Tax invoice' ? (inv.igst ? ['IGST '+inv.rate+'%: Rs '+inv.igst] : ['CGST '+inv.rate/2+'%: Rs '+inv.cgst, 'SGST '+inv.rate/2+'%: Rs '+inv.sgst]) : gstMyType()==='composition' ? ['Composition taxable person, not eligible to collect tax on supplies'] : []),
     'Total: Rs '+inv.total, '', 'Draft made by ThinkSync Buddy. Check addresses and other required details with your accountant before issuing.'].join('\n');
 }
@@ -4901,6 +4911,50 @@ function gstSaleTurn(s, tk, yes, no){
   save();
   return ordT('Saved. '+inv.no+', ₹'+inv.total+'. Download it from Sales invoices.', 'Save ho gaya. '+inv.no+', ₹'+inv.total+'. Sales invoices se download kijiye.');
 }
+// ---- printed invoice, in the layout Indian businesses know from Tally ----
+const GST_STATES = {'01':'Jammu & Kashmir','02':'Himachal Pradesh','03':'Punjab','04':'Chandigarh','05':'Uttarakhand','06':'Haryana','07':'Delhi','08':'Rajasthan','09':'Uttar Pradesh','10':'Bihar','11':'Sikkim','12':'Arunachal Pradesh','13':'Nagaland','14':'Manipur','15':'Mizoram','16':'Tripura','17':'Meghalaya','18':'Assam','19':'West Bengal','20':'Jharkhand','21':'Odisha','22':'Chhattisgarh','23':'Madhya Pradesh','24':'Gujarat','26':'Dadra & Nagar Haveli and Daman & Diu','27':'Maharashtra','29':'Karnataka','30':'Goa','31':'Lakshadweep','32':'Kerala','33':'Tamil Nadu','34':'Puducherry','35':'Andaman & Nicobar Islands','36':'Telangana','37':'Andhra Pradesh','38':'Ladakh'};
+const gstState = gstin => { const c = String(gstin||'').slice(0,2); return GST_STATES[c] ? GST_STATES[c]+', Code : '+c : ''; };
+const gstMoney = n => Number(n).toLocaleString('en-IN', {minimumFractionDigits:2, maximumFractionDigits:2});
+function gstWords(n){
+  const one = ['','One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten','Eleven','Twelve','Thirteen','Fourteen','Fifteen','Sixteen','Seventeen','Eighteen','Nineteen'], ten = ['','','Twenty','Thirty','Forty','Fifty','Sixty','Seventy','Eighty','Ninety'];
+  const say = x => x >= 10000000 ? say(Math.floor(x/10000000))+' Crore '+say(x%10000000) : x >= 100000 ? say(Math.floor(x/100000))+' Lakh '+say(x%100000) : x >= 1000 ? say(Math.floor(x/1000))+' Thousand '+say(x%1000) : x >= 100 ? one[Math.floor(x/100)]+' Hundred '+say(x%100) : x >= 20 ? ten[Math.floor(x/10)]+' '+one[x%10] : one[x];
+  return 'INR '+(Math.round(n) ? say(Math.round(n)).replace(/\s+/g,' ').trim() : 'Zero')+' Only';
+}
+function gstPrintHtml(inv){
+  const g = gstStore(), buyer = gstBuyer(inv.buyer), order = ordStore().list.find(x => x.rowId === inv.rowId) || {};
+  const plain = inv.kind === 'Bill', taxed = inv.kind === 'Tax invoice', mine = plain || gstMyType() === 'unregistered' ? '' : g.myGstin || '';
+  const state = gstState(inv.buyerGstin) || (inv.inter ? '' : gstState(mine));
+  const date = new Date(inv.date+'T00:00:00').toLocaleDateString('en-GB', {day:'numeric', month:'short', year:'2-digit'}).replace(/ /g,'-');
+  const each = inv.taxable / (inv.qty||1), rate = Math.abs(Math.round(each*100)/100*inv.qty - inv.taxable) < .005 ? gstMoney(each) : each.toFixed(4);
+  const line = (label, v) => v ? '<div>'+label+esc(v)+'</div>' : '';
+  const party = (title, name, addr, gstin) => '<td class="party"><small>'+title+'</small><b>'+esc(name)+'</b>'+line('', addr)+line('GSTIN/UIN : ', gstin)+(plain ? '' : line('State Name : ', state))+'</td>';
+  const cell = (label, v) => '<td><small>'+label+'</small><b>'+esc(v||'')+'</b></td>';
+  const grid = [['Invoice No.', inv.no, 'Dated', date], ['Delivery Note', '', 'Mode/Terms of Payment', order.terms === 0 ? 'Cash' : order.terms ? order.terms+' Days' : ''], ["Buyer's Order No.", order.id, 'Dated', ''], ['Dispatch Doc No.', '', 'Delivery Note Date', ''], ['Dispatched through', '', 'Destination', '']];
+  const seller = '<td rowspan="'+(grid.length)+'" class="seller"><div class="party"><b>'+esc(g.myName||'')+'</b>'+line('', g.myAddr)+line('GSTIN/UIN : ', mine)+(mine ? line('State Name : ', gstState(mine)) : '')+'</div><div class="party rule"><small>Consignee (Ship to)</small><b>'+esc(inv.buyer)+'</b>'+line('', buyer.addr)+line('GSTIN/UIN : ', inv.buyerGstin)+'</div><div class="party rule"><small>Buyer (Bill to)</small><b>'+esc(inv.buyer)+'</b>'+line('', buyer.addr)+line('GSTIN/UIN : ', inv.buyerGstin)+(plain ? '' : line('State Name : ', state))+line('Place of Supply : ', plain ? '' : state.split(',')[0])+'</div></td>';
+  const head = '<table class="head">'+grid.map((r,i) => '<tr>'+(i ? '' : seller)+cell(r[0], r[1])+cell(r[2], r[3])+'</tr>').join('')+'</table>';
+  const taxes = !taxed ? [] : inv.igst ? [['IGST', inv.rate, inv.igst]] : [['CGST', inv.rate/2, inv.cgst], ['SGST', inv.rate/2, inv.sgst]];
+  const hsn = plain ? [] : [g.hsn || ''];
+  const goods = '<table class="goods"><thead><tr><th>Sl<br>No.</th><th>Description of Goods</th>'+hsn.map(() => '<th>HSN/SAC</th>').join('')+'<th>Quantity</th><th>Rate</th><th>per</th><th>Amount</th></tr></thead><tbody>'+
+    '<tr><td class="c">1</td><td><b>'+esc(inv.item)+'</b></td>'+hsn.map(h => '<td class="c">'+esc(h)+'</td>').join('')+'<td class="n"><b>'+inv.qty+' Pcs</b></td><td class="n">'+rate+'</td><td class="c">Pcs</td><td class="n"><b>'+gstMoney(inv.taxable)+'</b></td></tr>'+
+    taxes.map(t => '<tr class="tax"><td></td><td class="n"><b><i>Output '+t[0]+' @ '+t[1]+'%</i></b></td>'+hsn.map(() => '<td></td>').join('')+'<td></td><td></td><td></td><td class="n">'+gstMoney(t[2])+'</td></tr>').join('')+
+    '<tr class="fill"><td></td><td></td>'+hsn.map(() => '<td></td>').join('')+'<td></td><td></td><td></td><td></td></tr>'+
+    '<tr class="total"><td></td><td class="n">Total</td>'+hsn.map(() => '<td></td>').join('')+'<td class="n"><b>'+inv.qty+' Pcs</b></td><td></td><td></td><td class="n"><b>₹ '+gstMoney(inv.total)+'</b></td></tr></tbody></table>';
+  const words = '<div class="box"><span class="eoe">E. &amp; O.E</span><small>Amount Chargeable (in words)</small><b>'+gstWords(inv.total)+'</b></div>';
+  const analysis = !taxed ? '' : '<table class="analysis"><tr><th rowspan="2">HSN/SAC</th><th rowspan="2">Taxable<br>Value</th>'+taxes.map(t => '<th colspan="2">'+t[0]+'</th>').join('')+'<th rowspan="2">Total<br>Tax Amount</th></tr><tr>'+taxes.map(() => '<th>Rate</th><th>Amount</th>').join('')+'</tr>'+
+    [[esc(g.hsn||''), ''], ['<b>Total</b>', 'total']].map(r => '<tr class="'+r[1]+'"><td>'+r[0]+'</td><td class="n">'+gstMoney(inv.taxable)+'</td>'+taxes.map(t => '<td class="n">'+(r[1] ? '' : t[1]+'%')+'</td><td class="n">'+gstMoney(t[2])+'</td>').join('')+'<td class="n">'+gstMoney(inv.tax)+'</td></tr>').join('')+'</table>'+
+    '<div class="box">Tax Amount (in words) : <b>'+gstWords(inv.tax)+'</b></div>';
+  const pan = g.myPan || (mine.length === 15 ? mine.slice(2,12) : '');
+  const foot = '<table class="foot"><tr><td>'+line("Company's PAN : ", pan)+(!plain && gstMyType() === 'composition' ? '<div><b>Composition taxable person, not eligible to collect tax on supplies</b></div>' : '')+'<small><u>Declaration</u></small>We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.</td>'+
+    '<td>'+(g.myBank ? "<small>Company's Bank Details</small><b>"+esc(g.myBank)+'</b>' : '')+'<div class="sign"><b>for '+esc(g.myName||'')+'</b><br><br><br>Authorised Signatory</div></td></tr></table>';
+  const title = taxed ? 'Tax Invoice' : plain ? 'Invoice' : 'Bill of Supply';
+  return '<!doctype html><meta charset="utf-8"><title>'+esc(inv.no.replace(/\//g,'-'))+'</title><style>@page{size:A4;margin:10mm}body{font:11px/1.35 Arial,Helvetica,sans-serif;color:#000;background:#fff;margin:8px}h1{font-size:15px;text-align:center;margin:0 0 6px}.sheet{border:1px solid #000}table{width:100%;border-collapse:collapse}td,th{border:1px solid #000;padding:3px 5px;vertical-align:top;text-align:left;font-weight:400}th{text-align:center}table>*>tr>*:first-child{border-left:0}table>*>tr>*:last-child{border-right:0}small{display:block;font-size:10px}b{display:block}.head tr:first-child>*{border-top:0}.head td{width:25%}.head td.seller{width:50%;padding:0}.party{padding:3px 5px}.rule{border-top:1px solid #000}.goods td{border-top:0;border-bottom:0}.goods .fill td{height:150px}.goods .total td,.goods th{border:1px solid #000}.c{text-align:center}.n{text-align:right}.n b{display:inline}.box{padding:4px 6px;border-bottom:1px solid #000}.box>b{display:inline}.box small+b{display:block}.eoe{float:right;font-style:italic}.foot td{width:50%;border-bottom:0;border-top:0}.sign{text-align:right;border-top:1px solid #000;margin-top:16px;padding-top:4px}.end{text-align:center;margin-top:6px;font-size:10px}</style>'+
+    '<h1>'+title+'</h1><div class="sheet">'+head+goods+words+analysis+foot+'</div><div class="end">This is a Computer Generated Invoice</div>';
+}
+function gstPrint(rowId){
+  const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;width:0;height:0;border:0';
+  f.onload = () => { f.contentWindow.focus(); f.contentWindow.print(); setTimeout(() => f.remove(), 60000); };
+  f.srcdoc = gstPrintHtml(gstInvoices()[rowId]); document.body.appendChild(f);
+}
 function gstDownload(rowId){
   const inv = gstInvoices()[rowId], name = inv.no.replace(/\//g,'-')+'.txt', text = gstInvoiceFile(inv);
   if (window.__TAURI__){ window.__TAURI__.core.invoke('save_text_file', {name, content:text}).then(p => flash('Saved to '+p)).catch(() => flash('Could not save the file.')); return; }
@@ -4910,9 +4964,9 @@ function gstSalesCard(){
   const g = gstStore(), on = gstOn(), opt = (v, t) => '<option value="'+v+'"'+(gstMyType()===v?' selected':'')+'>'+t+'</option>';
   return '<div class="card"><h3>Sales invoices</h3>'+
     '<div class="add" style="flex-wrap:wrap">'+(on ? '<select class="field" data-gstmetype aria-label="My GST registration">'+opt('regular','My GST: Regular')+opt('composition','My GST: Composition')+opt('unregistered','My GST: Not registered')+'</select>' : '')+
-    '<input class="field" data-gstset="myName" aria-label="Business name" placeholder="Business name" value="'+esc(g.myName||'')+'">'+(on ? '<input class="field" data-gstset="hsn" aria-label="HSN or SAC code" placeholder="HSN/SAC code" value="'+esc(g.hsn||'')+'">' : '')+'</div>'+
-    (on ? '<div class="add" style="margin-top:8px;flex-wrap:wrap"><input class="field" id="gst-bname" aria-label="Buyer name" placeholder="Buyer name"><input class="field" id="gst-bgstin" aria-label="Buyer GSTIN, optional" placeholder="Buyer GSTIN (optional)"><button class="chip" data-gst="buyer">Save buyer</button></div>' : '')+
-    Object.values(gstInvoices()).map(i => '<div class="row"><span>'+esc(i.no)+' · '+esc(i.buyer)+' · ₹'+i.total+' · '+(i.tax ? 'GST ₹'+i.tax : 'no GST')+(i.kind === 'Bill' ? '' : ' · '+(i.buyerGstin ? 'buyer has GSTIN' : 'unregistered buyer'))+'</span><button class="chip" data-gst="get" data-row="'+i.rowId+'">Download</button></div>').join('')+
+    '<input class="field" data-gstset="myName" aria-label="Business name" placeholder="Business name" value="'+esc(g.myName||'')+'"><input class="field" data-gstset="myAddr" aria-label="Business address" placeholder="Business address" value="'+esc(g.myAddr||'')+'">'+'<input class="field" data-gstset="myBank" aria-label="Bank details for the invoice" placeholder="Bank, A/c no., IFSC" value="'+esc(g.myBank||'')+'">'+(on ? '<input class="field" data-gstset="hsn" aria-label="HSN or SAC code" placeholder="HSN/SAC code" value="'+esc(g.hsn||'')+'">' : '')+'</div>'+
+    '<div class="add" style="margin-top:8px;flex-wrap:wrap"><input class="field" id="gst-bname" aria-label="Buyer name" placeholder="Buyer name"><input class="field" id="gst-baddr" aria-label="Buyer address" placeholder="Buyer address">'+(on ? '<input class="field" id="gst-bgstin" aria-label="Buyer GSTIN, optional" placeholder="Buyer GSTIN (optional)">' : '')+'<button class="chip" data-gst="buyer">Save buyer</button></div>'+
+    Object.values(gstInvoices()).map(i => '<div class="row"><span>'+esc(i.no)+' · '+esc(i.buyer)+' · ₹'+i.total+' · '+(i.tax ? 'GST ₹'+i.tax : 'no GST')+(i.kind === 'Bill' ? '' : ' · '+(i.buyerGstin ? 'buyer has GSTIN' : 'unregistered buyer'))+'</span><span>'+(window.__TAURI__ ? '' : '<button class="chip" data-gst="print" data-row="'+i.rowId+'">Print / PDF</button> ')+'<button class="chip" data-gst="get" data-row="'+i.rowId+'">Download</button></span></div>').join('')+
     '<div class="sub">'+(on ? 'Say "Gyan Deep navy order ka invoice banao 5 percent GST". A buyer without a GSTIN needs no setup.' : 'Say "Gyan Deep navy order ka bill banao".')+'</div></div>';
 }
 document.addEventListener('change', e => { const d = e.target.dataset || {};
@@ -5237,6 +5291,7 @@ function startApp(){
   if (MODS.talk){ checkOllama(); aqLoad(); }
   if (MODS.standin){ setTimeout(dailyLearn, 30000); setInterval(dailyLearn, 3600e3); }
   permLoad();
+  if (typeof location!=='undefined' && /^https?:$/.test(location.protocol) && navigator.serviceWorker) navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
 
 startApp();
