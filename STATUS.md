@@ -30,6 +30,10 @@
 - Invoice: **Print / PDF** (web only) in the Tally-style layout: Tax Invoice, Bill of Supply or plain Invoice, HSN tax table, amount in words, bank details.
 - Order screen: **To dispatch** list (late, today, tomorrow, later).
 
+## Sending to the buyer (8 December)
+- Courier name, docket number and a docket photo or PDF per invoice; the invoice prints the courier and docket.
+- WhatsApp draft with business name, invoice number and amount, and docket; invoice PDF made in the browser (needs internet the first time) and shared with the docket where the browser can share files, otherwise downloaded to attach by hand. **Not yet tried with real WhatsApp or on a phone.** The docket file is kept only until the page is closed.
+
 ## Not tested
 Tests use typed sentences. The new GST and accounts commands have **not** been tested with a real voice. GST and legal points come mostly from secondary sources and need a chartered accountant's check.
 

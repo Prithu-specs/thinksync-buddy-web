@@ -179,6 +179,10 @@ document.addEventListener('click', e => {
   if (b.dataset.gst === 'mine'){ const g = val('gst-mine').trim().toUpperCase(); if (g && !gstinValid(g)) ORD.gstMsg = 'That GSTIN is not valid. Check each character.'; else { gstStore().myGstin = g; save(); ORD.gstMsg = 'Saved your GSTIN.'; } }
   else if (b.dataset.gst === 'buyer') ORD.gstMsg = gstSaveBuyer(val('gst-bname'), val('gst-bgstin'), val('gst-baddr'));
   else if (b.dataset.gst === 'print') return gstPrint(b.dataset.row);
+  else if (b.dataset.gst === 'wa') return gstWhatsApp(b.dataset.row);
+  else if (b.dataset.gst === 'pdf') return gstMakePdf(b.dataset.row);
+  else if (b.dataset.gst === 'share') return gstShare(b.dataset.row);
+  else if (b.dataset.gst === 'savepdf') return gstSaveFile(GST_SEND.files[b.dataset.row]);
   else if (b.dataset.gst === 'get') return gstDownload(b.dataset.row);
   else if (b.dataset.gst === 'register') ORD.gstMsg = venRegister(val('gst-name'), val('gst-phone'));
   else ORD.gstMsg = gstSaveVendor(val('gst-name'), val('gst-gstin'), val('gst-type'), (document.getElementById('gst-udyam')||{}).checked, val('gst-phone'));
@@ -279,7 +283,7 @@ function gstPrintHtml(inv){
   const line = (label, v) => v ? '<div>'+label+esc(v)+'</div>' : '';
   const party = (title, name, addr, gstin) => '<td class="party"><small>'+title+'</small><b>'+esc(name)+'</b>'+line('', addr)+line('GSTIN/UIN : ', gstin)+(plain ? '' : line('State Name : ', state))+'</td>';
   const cell = (label, v) => '<td><small>'+label+'</small><b>'+esc(v||'')+'</b></td>';
-  const grid = [['Invoice No.', inv.no, 'Dated', date], ['Delivery Note', '', 'Mode/Terms of Payment', order.terms === 0 ? 'Cash' : order.terms ? order.terms+' Days' : ''], ["Buyer's Order No.", order.id, 'Dated', ''], ['Dispatch Doc No.', '', 'Delivery Note Date', ''], ['Dispatched through', '', 'Destination', '']];
+  const grid = [['Invoice No.', inv.no, 'Dated', date], ['Delivery Note', '', 'Mode/Terms of Payment', order.terms === 0 ? 'Cash' : order.terms ? order.terms+' Days' : ''], ["Buyer's Order No.", order.id, 'Dated', ''], ['Dispatch Doc No.', inv.docket, 'Delivery Note Date', ''], ['Dispatched through', inv.courier, 'Destination', '']];
   const seller = '<td rowspan="'+(grid.length)+'" class="seller"><div class="party"><b>'+esc(g.myName||'')+'</b>'+line('', g.myAddr)+line('GSTIN/UIN : ', mine)+(mine ? line('State Name : ', gstState(mine)) : '')+'</div><div class="party rule"><small>Consignee (Ship to)</small><b>'+esc(inv.buyer)+'</b>'+line('', buyer.addr)+line('GSTIN/UIN : ', inv.buyerGstin)+'</div><div class="party rule"><small>Buyer (Bill to)</small><b>'+esc(inv.buyer)+'</b>'+line('', buyer.addr)+line('GSTIN/UIN : ', inv.buyerGstin)+(plain ? '' : line('State Name : ', state))+line('Place of Supply : ', plain ? '' : state.split(',')[0])+'</div></td>';
   const head = '<table class="head">'+grid.map((r,i) => '<tr>'+(i ? '' : seller)+cell(r[0], r[1])+cell(r[2], r[3])+'</tr>').join('')+'</table>';
   const taxes = !taxed ? [] : inv.igst ? [['IGST', inv.rate, inv.igst]] : [['CGST', inv.rate/2, inv.cgst], ['SGST', inv.rate/2, inv.sgst]];
@@ -305,6 +309,43 @@ function gstPrint(rowId){
   f.onload = () => { f.contentWindow.focus(); f.contentWindow.print(); setTimeout(() => f.remove(), 60000); };
   f.srcdoc = gstPrintHtml(gstInvoices()[rowId]); document.body.appendChild(f);
 }
+// ---- sending: the invoice as a PDF, the courier docket and the message. The owner picks the contact and presses send ----
+const GST_PDF_LIBS = ['https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js', 'https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js'];
+const GST_SEND = {docket:{}, files:{}, busy:''};   // kept only until the page is closed
+const gstScript = src => new Promise((done, fail) => { if (document.querySelector('script[src="'+src+'"]')) return done(); const s = document.createElement('script'); s.src = src; s.onload = done; s.onerror = () => { s.remove(); fail(new Error('offline')); }; document.head.appendChild(s); });
+async function gstPdfFile(inv){
+  await Promise.all(GST_PDF_LIBS.map(gstScript));
+  const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;left:-9999px;top:0;width:794px;height:1123px;border:0';
+  try {
+    await new Promise(done => { f.onload = done; f.srcdoc = gstPrintHtml(inv); document.body.appendChild(f); });
+    const shot = await window.html2canvas(f.contentDocument.body, {scale:2, windowWidth:794, backgroundColor:'#ffffff'});
+    const pdf = new window.jspdf.jsPDF({unit:'mm', format:'a4'}), w = 200, h = shot.height * w / shot.width, fit = Math.min(1, 287 / h);
+    pdf.addImage(shot.toDataURL('image/jpeg', .92), 'JPEG', 5 + w*(1-fit)/2, 5, w*fit, h*fit);
+    return new File([pdf.output('blob')], inv.no.replace(/\//g,'-')+'.pdf', {type:'application/pdf'});
+  } finally { f.remove(); }
+}
+function gstMakePdf(rowId){
+  GST_SEND.busy = rowId; render();
+  gstPdfFile(gstInvoices()[rowId]).then(file => { GST_SEND.files[rowId] = file; }).catch(() => flash('Could not make the PDF. The first time needs internet.')).finally(() => { GST_SEND.busy = ''; render(); });
+}
+const gstSendFiles = rowId => [GST_SEND.files[rowId], GST_SEND.docket[rowId]].filter(Boolean);
+function gstSaveFile(file){ const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click(); }
+function gstShare(rowId){
+  const files = gstSendFiles(rowId), data = {files, text:ORD.note ? ORD.note.text : ''};
+  if (navigator.canShare && navigator.canShare(data)) navigator.share(data).catch(e => { if (e && e.name !== 'AbortError') flash('Sharing did not work. Use Download, then attach in WhatsApp.'); });
+  else { files.forEach(gstSaveFile); flash('Saved. Attach the files in WhatsApp yourself.'); }
+}
+function gstShareHtml(note){
+  const o = ordById(note.id), inv = o && gstInvoices()[o.rowId];
+  if (!inv || window.__TAURI__) return '';
+  const id = esc(o.rowId), ready = GST_SEND.files[o.rowId], docket = GST_SEND.docket[o.rowId];
+  return '<div class="add" style="margin-top:8px;flex-wrap:wrap">'+(ready ? '<button class="chip" data-gst="share" data-row="'+id+'">Share message + '+gstSendFiles(o.rowId).length+' file(s)</button><button class="chip" data-gst="savepdf" data-row="'+id+'">Download PDF</button>' : '<button class="chip" data-gst="pdf" data-row="'+id+'">'+(GST_SEND.busy===o.rowId ? 'Making the PDF…' : 'Attach invoice PDF')+'</button>')+
+    '</div><div class="sub" style="margin:6px 0 0">'+(docket ? 'Courier docket attached: '+esc(docket.name)+'.' : 'To add the courier docket, use "Docket photo or PDF" under Sales invoices.')+' "Open in WhatsApp" carries the text only.</div>';
+}
+function gstWhatsApp(rowId){
+  const o = ordStore().list.find(x => x.rowId === rowId); if (!o) return;
+  ORD.note = {id:o.id, text:ordMessageText(o)}; delete GST_SEND.files[rowId]; render();
+}
 function gstDownload(rowId){
   const inv = gstInvoices()[rowId], name = inv.no.replace(/\//g,'-')+'.txt', text = gstInvoiceFile(inv);
   if (window.__TAURI__){ window.__TAURI__.core.invoke('save_text_file', {name, content:text}).then(p => flash('Saved to '+p)).catch(() => flash('Could not save the file.')); return; }
@@ -316,9 +357,12 @@ function gstSalesCard(){
     '<div class="add" style="flex-wrap:wrap">'+(on ? '<select class="field" data-gstmetype aria-label="My GST registration">'+opt('regular','My GST: Regular')+opt('composition','My GST: Composition')+opt('unregistered','My GST: Not registered')+'</select>' : '')+
     '<input class="field" data-gstset="myName" aria-label="Business name" placeholder="Business name" value="'+esc(g.myName||'')+'"><input class="field" data-gstset="myAddr" aria-label="Business address" placeholder="Business address" value="'+esc(g.myAddr||'')+'">'+'<input class="field" data-gstset="myBank" aria-label="Bank details for the invoice" placeholder="Bank, A/c no., IFSC" value="'+esc(g.myBank||'')+'">'+(on ? '<input class="field" data-gstset="hsn" aria-label="HSN or SAC code" placeholder="HSN/SAC code" value="'+esc(g.hsn||'')+'">' : '')+'</div>'+
     '<div class="add" style="margin-top:8px;flex-wrap:wrap"><input class="field" id="gst-bname" aria-label="Buyer name" placeholder="Buyer name"><input class="field" id="gst-baddr" aria-label="Buyer address" placeholder="Buyer address">'+(on ? '<input class="field" id="gst-bgstin" aria-label="Buyer GSTIN, optional" placeholder="Buyer GSTIN (optional)">' : '')+'<button class="chip" data-gst="buyer">Save buyer</button></div>'+
-    Object.values(gstInvoices()).map(i => '<div class="row"><span>'+esc(i.no)+' · '+esc(i.buyer)+' · ₹'+i.total+' · '+(i.tax ? 'GST ₹'+i.tax : 'no GST')+(i.kind === 'Bill' ? '' : ' · '+(i.buyerGstin ? 'buyer has GSTIN' : 'unregistered buyer'))+'</span><span>'+(window.__TAURI__ ? '' : '<button class="chip" data-gst="print" data-row="'+i.rowId+'">Print / PDF</button> ')+'<button class="chip" data-gst="get" data-row="'+i.rowId+'">Download</button></span></div>').join('')+
+    Object.values(gstInvoices()).map(i => '<div class="row"><span>'+esc(i.no)+' · '+esc(i.buyer)+' · ₹'+i.total+' · '+(i.tax ? 'GST ₹'+i.tax : 'no GST')+(i.kind === 'Bill' ? '' : ' · '+(i.buyerGstin ? 'buyer has GSTIN' : 'unregistered buyer'))+'</span><span>'+(window.__TAURI__ ? '' : '<button class="chip" data-gst="print" data-row="'+i.rowId+'">Print / PDF</button> ')+'<button class="chip" data-gst="get" data-row="'+i.rowId+'">Download</button> <button class="chip" data-gst="wa" data-row="'+i.rowId+'">WhatsApp</button></span></div>'+
+      '<div class="add" style="flex-wrap:wrap;margin:6px 0 10px"><input class="field" data-gstdoc="courier" data-row="'+i.rowId+'" aria-label="Courier or transport" placeholder="Courier / transport" value="'+esc(i.courier||'')+'"><input class="field" data-gstdoc="docket" data-row="'+i.rowId+'" aria-label="Docket or LR number" placeholder="Docket / LR no." value="'+esc(i.docket||'')+'"><label class="chip">Docket photo or PDF<input type="file" accept="image/*,application/pdf" data-gstfile="'+i.rowId+'" hidden></label></div>').join('')+
     '<div class="sub">'+(on ? 'Say "Gyan Deep navy order ka invoice banao 5 percent GST". A buyer without a GSTIN needs no setup.' : 'Say "Gyan Deep navy order ka bill banao".')+'</div></div>';
 }
 document.addEventListener('change', e => { const d = e.target.dataset || {};
+  if (d.gstfile){ if (e.target.files[0]){ GST_SEND.docket[d.gstfile] = e.target.files[0]; flash('Docket attached.'); render(); } return; }
+  if (d.gstdoc){ const inv = gstInvoices()[d.row]; inv[d.gstdoc] = e.target.value.trim(); delete GST_SEND.files[d.row]; save(); return; }
   if (d.gstmetype !== undefined){ gstStore().myType = e.target.value; save(); render(); }
   else if (d.gstset){ gstStore()[d.gstset] = e.target.value.trim(); save(); } });
