@@ -46,9 +46,11 @@ function gstSaid(tk){
   const rest = tk.slice(), at = tk.findIndex(w => GST_WORD.test(w));
   let rate = null;
   if (at >= 0){
-    const isRate = i => i >= 0 && i < tk.length && /^\d{1,2}$/.test(tk[i]) && +tk[i] <= 40 && !/^(din|days?|दिन)$/.test(tk[i+1]||'');
+    // a rate spoken as a word ("paanch percent") counts only when "percent" follows it
+    const num = i => /^\d{1,2}$/.test(tk[i]) ? +tk[i] : GST_PCT.test(tk[i+1]||'') && typeof ORD_NUMW!=='undefined' ? ORD_NUMW[tk[i]] : undefined;
+    const isRate = i => i >= 0 && i < tk.length && num(i) <= 40 && !/^(din|days?|दिन)$/.test(tk[i+1]||'');
     const i = [at-1, GST_PCT.test(tk[at-1]||'') ? at-2 : -1, at+1, at+2].find(isRate);
-    if (i !== undefined){ rate = +tk[i]; rest[i] = '_'; }
+    if (i !== undefined){ rate = num(i); rest[i] = '_'; }
   }
   const extra = at >= 0 && /\b(plus|alag|extra|upar)\b|प्लस|अलग|ऊपर/.test(tk.join(' '));
   return {rate, extra, rest, inter:GST_INTER.test(tk.join(' '))};

@@ -604,8 +604,8 @@ function cmdParse(raw){
 // ---- Gemma as the planner for the one key: free speech becomes a few steps the app already knows. It runs on this
 // computer only (Ollama), never the online AI service, and nothing it plans is saved until the person says yes. ----
 const AGENT = {queue:[], wait:false, inScreen:false};
-const AGENT_MANY = /\b(and|then|also|aur|phir|plus|more|extra|less|fewer|zyada|kam)\b|और|फिर|ज़्यादा|कम/i;
-const AGENT_YES = /^\W*(yes|yeah|yep|haan|haa|han|ha|ok|okay|save it|do it|हाँ|हां|ठीक है)\b|^\W*(हाँ|हां)/i, AGENT_NO = /^\W*(no|nope|nahi|nahin|cancel|stop|नहीं)\b|^\W*नहीं/i;
+const AGENT_MANY = /\b(and|then|also|aur|phir|plus|more|extra|less|fewer|zyada|kam)\b|(?<![\p{L}\p{M}])(और|फिर|ज़्यादा|कम)(?![\p{L}\p{M}])/iu;
+const AGENT_YES = /^\W*(yes|yeah|yep|haan|haa|han|ha|ok|okay|save it|do it|हाँ|हां|ठीक है)\b|^\W*(हाँ|हां)|^[^\p{L}]*हा(?![\p{L}\p{M}])/iu, AGENT_NO = /^\W*(no|nope|nahi|nahin|cancel|stop|नहीं)\b|^\W*नहीं/i;
 const agentOrders = () => typeof ordHandle==='function' && has('orders');
 const agentOrderBusy = () => agentOrders() && !!(ORD.pending || ORD.ask || ORD.draft || ORD.ven || ORD.acc || ORD.note);
 function agentPrompt(raw){

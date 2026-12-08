@@ -45,12 +45,17 @@ const ORD_NUMW = (() => {
 })();
 const ORD_DEV = {'हाँ':'haan','हां':'haan','हा':'haan','जी':'ji','नहीं':'nahi','नही':'nahi','नहि':'nahi','कैंसल':'cancel','रद्द':'cancel','कल':'kal','परसों':'parso','परसो':'parso','आज':'aaj','जगह':'jagah','की':'ki','का':'ka','के':'ke','में':'mein','मे':'mein','कर':'kar','करो':'karo','कीजिए':'kijiye','सौ':'sau','हज़ार':'hazaar','हजार':'hazaar','ऑर्डर':'order','आर्डर':'order','ठीक':'theek','है':'hai','तारीख':'tarikh','तारीख़':'tarikh','डिलीवरी':'delivery','क्वांटिटी':'quantity','मात्रा':'quantity','क्या':'kya','कौन':'kaun','कौनसा':'kaunsa','कितना':'kitna','कितने':'kitne','भेजना':'bhejna','डिस्पैच':'dispatch','दिन':'din','बाद':'baad','को':'ko','तक':'tak','वाले':'wale','वाला':'wala','ऑल':'all','सही':'sahi','पक्का':'pakka','रुको':'ruko','रहने':'rehne','छोड़':'chhod','बदल':'badal','बदलो':'badlo','सेव':'save','ओके':'ok','ठीकहै':'theek','पिछला':'pichhla','वापस':'wapas','वापिस':'wapas','बदला':'badla','बदलाव':'badlav','हुआ':'hua','दोबारा':'dobara','दुबारा':'dobara','फिर':'phir','एडवांस':'advance','ऐडवांस':'advance','एडवान्स':'advance','नया':'naya','नई':'nayi','लिए':'liye','से':'se','बोलो':'bolo','बोलिए':'boliye','बोलिये':'boliye'};
 // Spellings the speech model produces, compared without the Hindi dot (nukta). "आ" is deliberately not read as yes.
-const ORD_HEARD = {'जार':'hazaar', 'हजार':'hazaar', 'सो':'sau', 'पाच':'paanch'};
+const ORD_HEARD = {'जार':'hazaar', 'हजार':'hazaar', 'सो':'sau', 'पाच':'paanch', 'सतर':'sattar', 'हाजार':'hazaar', 'पाज':'paanch'};
 // "advance" is about money, so it is found even misspelt or glued to the next word ("advancedia"): it must never be read as a quantity
 const ordMoneySpelling = t => t.replace(/\badva?n[cs]e?(?=\s|$|d)/g, ' advance ').replace(/(एड\u093c?|ऐड\u093c?|ए\u095c|ऐ\u095c)वा(न्|ं|ँ)?[सश]/g, ' advance ');
+// How the on-device speech model wrote the billing words in testing. Put right before matching, so a billing sentence is not read as something else
+const ORD_MISHEARD = [[/इन\s*व[ॉो](?:इ|ई|य)[सजश]\u093c?/g, ' invoice '], [/पर\s*[सश]ें?[टथ]|पर्[सश]ें?[टथ]/g, ' percent '],
+  [/व्?हा[टथ]्?\s*(?:स|से)\s*(?:अक|एक|एप|ऐप|अप)(?![\p{L}\p{M}])/gu, ' whatsapp '], [/मेसेच|मैसेच/g, ' message '], [/तोटल/g, ' total '], [/(?:अडर|अर्दर|और\s*्?\s*(?:दर|गर))(?:्?(?=का|कव))?/g, ' order '], [/अच्टी/g, ' अस्ती '], [/पर्श्थ/g, ' percent '], [/जी\s+(?:एस|अस|ऐस)्?\s*(?:टी|ती)(?![\p{L}\p{M}])/gu, ' gst '], [/प्लस/g, ' plus '], [/बनाव(?![\p{L}\p{M}])/gu, ' banao ']];
+const ordFix = text => ORD_MISHEARD.reduce((t, [re, w]) => t.replace(re, w), String(text||'')).replace(/ {2,}/g, ' ').trim();
 function ordTok(text){
   let t = String(text||'').toLowerCase().replace(/[०-९]/g, c => '०१२३४५६७८९'.indexOf(c));
   t = t.replace(/[^\p{L}\p{M}\p{N}\s]/gu, ' ').replace(/(\d)\s+(?=\d{3}\b)/g, '$1');
+  t = ordFix(t);
   return ordMoneySpelling(t).split(/\s+/).filter(Boolean).map(w => ORD_DEV[w] || ORD_HEARD[w.normalize('NFD').replace(/\u093c/g,'')] || w);
 }
 // Indian fraction words: dedh sau = 150, dhai sau = 250, sava sau = 125, saade teen sau = 350, paune do sau = 175.
@@ -177,6 +182,8 @@ function ordPayKind(str){
   if (ORD_TOTALWORD.test(str)) return 'total';
   // "total 70000" is the order's value; "total quantity 200" stays a quantity change
   if (/\btotal\b|टोटल|कुल/.test(str) && !/\b(quantity|qty|piece|pieces|pcs|jagah)\b|पीस|मात्रा|क्वांटिटी|जगह/.test(str) && (/\d{4,}|\b(hazaar|hazar|lakh|rupaye|rupees|rs)\b|₹|हज़ार|हजार|लाख|रुपय/.test(str))) return 'total';
+  // "total ... hai" with the amount lost in hearing: ask for the amount, not for a quantity or date
+  if (/\btotal\b|टोटल/.test(str) && !/\b(quantity|qty|piece|pieces|pcs|jagah|kitna|kitne|kya|what|how)\b|पीस|जगह|कितन|क्या/.test(str) && !ordNums(str.split(' ')).length) return 'total';
   return ORD_PAYWORD.test(str) && ORD_GOT.test(str) ? 'received' : null;
 }
 function ordTermsSaid(str, tk){      // only these terms are accepted; anything else is asked for again
@@ -392,6 +399,7 @@ function ordReadChanges(tk, o, wantDate){     // finds the new quantity, date or
   if (kind){ const c = ordPayChange(kind, tk, o); return c ? [c] : []; }
   const status = ordStatusOf(tk.join(' '));   // a status sentence changes only the status: an order number in it is not a quantity
   if (status) return status===o.status ? [] : [{field:'status', old:o.status, nw:status}];
+  if (tk.some(w => /^(plus|percent|gst|invoice|%)$/.test(w))) return [];     // a billing sentence never changes the quantity
   const ch = [], d = ordDate(tk), kw = tk.some(w => /^(delivery|dispatch|due|date|tarikh|deliver|bhejna)$/.test(w));
   const rest = tk.map((w,i) => d && i>=d.i && i<d.j ? '_' : w), nums = ordNums(rest);
   let nw = null; const ij = rest.indexOf('jagah');
@@ -747,6 +755,7 @@ async function ordLoop(){
 }
 // What is said or typed on this screen: orders as before, and also notes, tasks and (with Gemma on this computer) several things at once
 function ordRoute(text){   // answers at once for an order, so only the longer routes wait
+  text = ordFix(text);
   if (typeof agentTurn!=='function') return ordHandle(text);
   const c = cmdParse(text), explicit = !!c && (c.k==='note' || c.k==='task' || c.k==='blanknote');
   const own = explicit || (!!c && c.k==='remind' && !ORDER_TALK.test(text) && !agentOrderBusy());
