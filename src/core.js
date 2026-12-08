@@ -39,7 +39,7 @@ function welcomeHtml(){
 }
 function chooseModules(pick){
   const mods = {}; ORDER.filter(avail).forEach(n => { mods[n] = !!pick[n]; });
-  ORDER.forEach(n => { if (mods[n] && CATALOG[n].needs && avail(CATALOG[n].needs)) mods[CATALOG[n].needs] = true; });   // a chosen feature brings what it needs
+  ORDER.forEach(n => { if (mods[n]) for (let d = CATALOG[n].needs; d && avail(d); d = CATALOG[d].needs) mods[d] = true; });   // a chosen feature brings everything it needs, all the way down
   if (!Object.values(mods).some(Boolean)) mods[ORDER.find(avail)] = true;
   if (typeof LAZY!=='undefined'){ info('Installing… one moment'); (async () => { try { for (const n of ORDER.filter(x=>mods[x])) await modInstall(n); Object.assign(db.settings, {mods, firstUse:Date.now(), nextAsk:Date.now()+15*864e5}); save(); s.view = 'home'; render(); info('Installed'); } catch(e){ info(e.message || 'Install failed'); } })(); return; }
   Object.assign(db.settings, {mods, firstUse:Date.now(), nextAsk:Date.now()+15*864e5}); save(); s.view = 'home'; render();

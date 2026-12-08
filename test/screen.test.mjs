@@ -24,3 +24,8 @@ test('seventy thousand as the model wrote it is read as 70000', () => { const {a
 test('"order" written as "और दर" does not send the sentence to the planner', () => { const {a} = heardAs('x'); for (const t of ['ज्यान दीप वाले नेवी और दरकव वहात से एक मेसेच बनाव.', 'ज्यान दीप नेवी और्गर का इन वोईज बनाव प्लस पाज पर्श्थ जी अच्टी']) { assert.equal(a.run(`AGENT_MANY.test(ordFix(${JSON.stringify(t)}).replace(/\\bplus\\b(?=.{0,20}gst)/i, ' '))`), false, a.run(`ordFix(${JSON.stringify(t)})`)); } });
 test('a short spoken "हा" confirms a plan', () => { const {a} = heardAs('x'); assert.equal(a.run("AGENT_YES.test('हा')"), true); assert.equal(a.run("AGENT_YES.test('हाजार')"), false); });
 test('a GST rate spoken as a word is understood: "paanch percent"', () => { const {a} = heardAs('x'); a.run("gstStore().myGstin='27AAPFU0939F1ZV'"); a.call('ordHandle', 'Gyan Deep wale navy order ka total 70000 hai'); a.call('ordHandle', 'haan'); a.call('ordHandle', 'ज्यान दीप नेवी और्दर्का इन वोईज बनाव प्लस पाच पर्शेंथ जी अस्ती.'); assert.equal(a.run('ORD.ven.sale.rate'), 5); assert.equal(a.run('ORD.ven.sale.total'), 73500); });
+
+test('choosing one tool on the first screen brings everything it needs', () => {
+  const a = load(['notes', 'talk', 'standin', 'voice', 'workspace', 'orders', 'gst', 'books']);
+  for (const m of ['voice', 'orders', 'gst', 'books']) { a.run(`db.settings.mods=null; chooseModules({${m}:true})`); assert.equal(a.run(`has('${m}')`), true, m); }
+});
