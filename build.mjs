@@ -12,4 +12,5 @@ const script = [`const EDITION = "ThinkSync Buddy";`, read('core.js'), read('i18
 const html = read('shell.html').replace('/*TSB:SCRIPT*/', () => script);
 fs.mkdirSync(path.join(ROOT, 'public'), { recursive: true });
 fs.writeFileSync(path.join(ROOT, 'public', 'index.html'), html);
+fs.copyFileSync(path.join(ROOT, 'src', 'sw.js'), path.join(ROOT, 'public', 'sw.js'));
 console.log(`public/index.html ${(html.length / 1024).toFixed(0)} KB`);

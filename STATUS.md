@@ -23,6 +23,9 @@
 - Several things in one sentence are planned by Gemma only when the app is run locally with Ollama on the same computer. The hosted page uses fixed rules, so say one thing at a time there.
 - Not tested with a real voice or on a phone.
 
+## Offline (8 December)
+- After one visit the app opens without internet, and the speech library is kept after its first use. Checked: the page reloads with the local server stopped. **Not yet checked:** speaking with the internet switched off, and on a phone.
+
 ## Not tested
 Tests use typed sentences. The new GST and accounts commands have **not** been tested with a real voice. GST and legal points come mostly from secondary sources and need a chartered accountant's check.
 
