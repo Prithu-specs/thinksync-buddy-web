@@ -541,7 +541,8 @@ function ordMessageText(o){
   const from = typeof gstStore==='function' && gstStore().myName || '', inv = typeof gstInvoices==='function' ? gstInvoices()[o.rowId] : null;
   const bill = inv ? '\n'+(inv.kind==='Bill of supply' ? 'Bill of supply ' : 'Invoice ')+inv.no+' dated '+ordFmt(inv.date)+': ₹'+inv.total+(inv.tax ? ' (GST ₹'+inv.tax+' shamil)' : '')+'.' : '';
   const sent = inv && (inv.courier || inv.docket) ? '\n'+[inv.courier && 'Transport: '+inv.courier, inv.docket && 'Docket no: '+inv.docket].filter(Boolean).join(', ')+'.' : '';
-  return 'Namaste '+o.buyer+' ji,\nAapka '+what+' ka '+(inv && inv.docket ? ORD_STAGE.Delivered : ORD_STAGE[o.status]||'order darj hai')+' ('+o.id+').'+date+paid+bill+sent+'\nDhanyavaad.'+(from ? '\n'+from : '');
+  const how = inv && inv.instr ? '\nDelivery instructions: '+inv.instr : '';
+  return 'Namaste '+o.buyer+' ji,\nAapka '+what+' ka '+(inv && inv.docket ? ORD_STAGE.Delivered : ORD_STAGE[o.status]||'order darj hai')+' ('+o.id+').'+date+paid+bill+sent+how+'\nDhanyavaad.'+(from ? '\n'+from : '');
 }
 const ordWaLink = text => 'https://wa.me/?text='+encodeURIComponent(text);
 function ordMakeMessage(str, tk){
@@ -549,6 +550,7 @@ function ordMakeMessage(str, tk){
   const wantsPay = ORD_PAYWORD.test(str);
   if (wantsPay && !ordBalance(one.order)) return ordT('No balance is recorded for '+one.order.id+'. Set the order amount first.', one.order.id+' par koi baaki rakam darj nahi hai. Pehle order ka amount darj karein.');
   ORD.note = {id:one.order.id, text:wantsPay ? ordPayText(one.order) : ordMessageText(one.order)};
+  if (typeof gstPrepare==='function') gstPrepare(one.order.rowId);
   return ordT('The message for '+one.order.buyer+' is ready on the screen. Nothing has been sent. Check it, then send it yourself.', one.order.buyer+' ka message screen par taiyar hai. Kuch bheja nahi gaya hai. Padhkar aap khud bhejiye.');
 }
 

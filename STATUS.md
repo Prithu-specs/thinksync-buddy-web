@@ -31,7 +31,7 @@
 - Order screen: **To dispatch** list (late, today, tomorrow, later).
 
 ## Sending to the buyer (8 December)
-- Courier name, docket number and a docket photo or PDF per invoice; the invoice prints the courier and docket.
+- Courier name, docket number, delivery instructions and a docket photo or PDF per invoice; the invoice prints them.
 - WhatsApp draft with business name, invoice number and amount, and docket; invoice PDF made in the browser (needs internet the first time) and shared with the docket where the browser can share files, otherwise downloaded to attach by hand. **Not yet tried with real WhatsApp or on a phone.** The docket file is kept only until the page is closed.
 
 ## Not tested
