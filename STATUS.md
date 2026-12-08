@@ -12,7 +12,7 @@
 ## The four items the demo video called "planned"
 | Item | Now | Still missing |
 |---|---|---|
-| Billing | Bill or invoice from an order by voice, with GST on or off | Addresses; PDF |
+| Billing | Bill or invoice from an order by voice, with GST on or off | Addresses and Print / PDF added 8 December; accountant review |
 | GST compliance | CGST, SGST, IGST, input credit status, sales and purchase registers in the accountant's file | No return filing; accountant review |
 | Vendor registration | Name, mobile, and with GST on: GSTIN, type, Udyam | No bank or UPI details |
 | Full business accounts | Debtors, creditors, expenses, cash and bank, CSV | Opening balances, profit and loss, balance sheet |
@@ -25,6 +25,10 @@
 
 ## Offline (8 December)
 - After one visit the app opens without internet, and the speech library is kept after its first use. Checked: the page reloads with the local server stopped. **Not yet checked:** speaking with the internet switched off, and on a phone.
+
+## Added 8 December
+- Invoice: business and buyer address, and **Print / PDF** (web only).
+- Order screen: **To dispatch** list (late, today, tomorrow, later).
 
 ## Not tested
 Tests use typed sentences. The new GST and accounts commands have **not** been tested with a real voice. GST and legal points come mostly from secondary sources and need a chartered accountant's check.

@@ -760,6 +760,15 @@ function ordSend(text){
 }
 
 // ---- Screen ----
+// What has to go out, grouped by day, so it is visible without asking.
+function ordDispatchGroups(){
+  const today = ordToday(), next = ordAdd(today, 1), open = ordStore().list.filter(x => x.status !== 'Delivered' && x.due).sort((a,b) => a.due<b.due?-1:1);
+  return [['Late', open.filter(x => x.due < today)], ['Today', open.filter(x => x.due === today)], ['Tomorrow', open.filter(x => x.due === next)], ['Later', open.filter(x => x.due > next)]].filter(g => g[1].length);
+}
+function ordDispatchCard(){
+  const groups = ordDispatchGroups();
+  return groups.length ? '<div class="card"><h3>🚚 To dispatch</h3>'+groups.map(g => g[1].map(x => '<div class="row"><span><b>'+g[0]+'</b> · '+esc(x.buyer+' · '+[x.colour, x.item].filter(Boolean).join(' ')+' · '+x.qty)+'</span><span>'+esc(ordFmt(x.due)+' · '+(x.status||''))+'</span></div>').join('')).join('')+'</div>' : '';
+}
 function ordVoiceCard(){
   const st = ordStore(), today = ordToday(), p = ORD.pending, po = p && ordById(p.id);
   const sorted = [...st.list].sort((a,b) => a.due<b.due?-1:1);
@@ -778,7 +787,7 @@ function ordVoiceCard(){
     (ORD.log.length?'<div class="card"><h3>Conversation</h3>'+ORD.log.slice(-8).map(m => '<div class="row"><span><b>'+(m.who==='you'?'You':'App')+':</b> '+esc(m.t)+'</span></div>').join('')+'</div>':'')+
     '<div class="card"><h3>Test without the microphone</h3><div class="sub" style="margin:0 0 8px">Type what you would say. It uses exactly the same steps as speaking.</div><div class="add"><input class="field" id="ortext" placeholder="Gyan Deep wale navy order mein 120 ki jagah 150 kar do" value="'+esc(ORD.text)+'" aria-label="Typed test sentence"><button class="chip" data-or="send">Send</button></div></div>'+
     (sorted.length?'':'<div class="card"><h3>No orders yet</h3><div class="sub" style="margin:0 0 8px">Press Add order, or add 3 sample orders to try the voice change.</div><div class="add"><button class="chip" data-or="seed">Add 3 sample orders</button></div></div>')+
-    '<div class="card"><h3>Changes made by voice</h3>'+(st.hist.length?st.hist.slice(0,12).map(h => '<div class="row"><span>'+esc(h.name)+' · '+(h.field==='new' ? 'new order, quantity '+h.nw : ORD_FIELD[h.field]+' '+ordVal(h.field, h.old)+' → '+ordVal(h.field, h.nw))+' · '+new Date(h.t).toLocaleString()+'</span></div>').join(''):'<div class="sub">No changes yet. Every saved change is listed here with the old and new value.</div>')+'</div>';
+    ordDispatchCard()+'<div class="card"><h3>Changes made by voice</h3>'+(st.hist.length?st.hist.slice(0,12).map(h => '<div class="row"><span>'+esc(h.name)+' · '+(h.field==='new' ? 'new order, quantity '+h.nw : ORD_FIELD[h.field]+' '+ordVal(h.field, h.old)+' → '+ordVal(h.field, h.nw))+' · '+new Date(h.t).toLocaleString()+'</span></div>').join(''):'<div class="sub">No changes yet. Every saved change is listed here with the old and new value.</div>')+'</div>';
 }
 document.addEventListener('click', e => {
   const b = e.target.closest && e.target.closest('button[data-or]'); if (!b) return;
