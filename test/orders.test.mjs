@@ -152,3 +152,9 @@ test('with a UPI id saved the reminder carries a pay link with the amount', () =
 });
 test('a badly written UPI id gives no link', () => { const a = mkp(); a.run("gstStore().upi = 'not an id'"); assert.doesNotMatch(a.run('ordPayText(ordById("ORD-103"))'), /upi:/); });
 test('a docket is remembered by order, with its name and type', () => { const a = mkp(); a.run("gstDocketKeep('row1', {name:'lr.pdf', type:'application/pdf'})"); assert.equal(a.run("gstStore().dockets.row1.name"), 'lr.pdf'); assert.equal(a.run("gstStore().dockets.row1.mid"), 'docket-row1'); });
+
+test('invoice unit follows the item: kg stays kg, a colour order stays Pcs', () => {
+  const a = mkd(); assert.equal(JSON.stringify(a.call('gstUnitSplit', 'Atta (kg)')), JSON.stringify({name:'Atta', unit:'Kg'}));
+  assert.equal(JSON.stringify(a.call('gstUnitSplit', 'Biscuits (box)')), JSON.stringify({name:'Biscuits', unit:'Box'}));
+  assert.equal(JSON.stringify(a.call('gstUnitSplit', 'Navy Shirt')), JSON.stringify({name:'Navy Shirt', unit:'Pcs'}));
+});
