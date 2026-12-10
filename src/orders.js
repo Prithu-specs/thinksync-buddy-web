@@ -838,7 +838,7 @@ function ordDemoLoad(){
   const m = by('Metro Retail', 'White'); m.status = 'Delivered'; m.deliveredOn = ordAdd(t, -5); ordPush(m);      // so "Kiska payment baaki hai?" has an answer
   const mods = {}; ORDER.forEach(n => { mods[n] = ORD_DEMO_MODS.includes(n); }); db.settings.mods = mods;
   db.settings.ordLang = 'hinglish'; if (!db.settings.firstUse) db.settings.firstUse = Date.now();
-  if (typeof gstStore==='function'){ const g = gstStore(); g.myGstin = ORD_DEMO_BASE.mine+gstinCheckChar(ORD_DEMO_BASE.mine); g.myName = 'Sharma Garments (made up)';
+  if (typeof gstStore==='function'){ const g = gstStore(); g.myGstin = ORD_DEMO_BASE.mine+gstinCheckChar(ORD_DEMO_BASE.mine); g.myName = 'Sharma Garments';
     g.vendors['ramesh fabrics'] = {phone:'', gstin:ORD_DEMO_BASE.vendor+gstinCheckChar(ORD_DEMO_BASE.vendor), type:'regular', udyam:true}; }
   ORD.pending = ORD.ask = ORD.draft = ORD.note = ORD.ven = ORD.acc = ORD.termFor = null; ORD.log = []; ORD.demoAsk = false; save();
 }
