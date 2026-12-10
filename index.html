@@ -4894,6 +4894,8 @@ function gstSaveVendor(name, gstin, type, udyam, phone){
   });
   save(); return 'Saved '+n+'.';
 }
+// An item said with a unit is kept as "Atta (kg)"; the invoice shows the name and the unit apart. No unit said: Pcs, as before.
+function gstUnitSplit(item){ const m = /^(.*?)\s*\(([^()]+)\)\s*$/.exec(String(item||'')); return m ? {name:m[1], unit:m[2].charAt(0).toUpperCase()+m[2].slice(1)} : {name:String(item||''), unit:'Pcs'}; }
 function gstCard(){
   const vname = '<input class="field" id="gst-name" aria-label="Vendor name" placeholder="Vendor name"><input class="field" id="gst-phone" aria-label="Vendor mobile, optional" placeholder="Mobile (optional)" inputmode="tel">';
   if (!gstOn()) return '<div class="card"><h3>Vendors</h3><div class="add" style="flex-wrap:wrap">'+vname+'<button class="chip" data-gst="register">Save vendor</button></div>'+
@@ -5029,10 +5031,10 @@ function gstPrintHtml(inv){
   const taxes = !taxed ? [] : inv.igst ? [['IGST', inv.rate, inv.igst]] : [['CGST', inv.rate/2, inv.cgst], ['SGST', inv.rate/2, inv.sgst]];
   const hsn = plain ? [] : [g.hsn || ''];
   const goods = '<table class="goods"><thead><tr><th>Sl<br>No.</th><th>Description of Goods</th>'+hsn.map(() => '<th>HSN/SAC</th>').join('')+'<th>Quantity</th><th>Rate</th><th>per</th><th>Amount</th></tr></thead><tbody>'+
-    '<tr><td class="c">1</td><td><b>'+esc(inv.item)+'</b></td>'+hsn.map(h => '<td class="c">'+esc(h)+'</td>').join('')+'<td class="n"><b>'+inv.qty+' Pcs</b></td><td class="n">'+rate+'</td><td class="c">Pcs</td><td class="n"><b>'+gstMoney(inv.taxable)+'</b></td></tr>'+
+    '<tr><td class="c">1</td><td><b>'+esc(gstUnitSplit(inv.item).name)+'</b></td>'+hsn.map(h => '<td class="c">'+esc(h)+'</td>').join('')+'<td class="n"><b>'+inv.qty+' '+gstUnitSplit(inv.item).unit+'</b></td><td class="n">'+rate+'</td><td class="c">'+gstUnitSplit(inv.item).unit+'</td><td class="n"><b>'+gstMoney(inv.taxable)+'</b></td></tr>'+
     taxes.map(t => '<tr class="tax"><td></td><td class="n"><b><i>Output '+t[0]+' @ '+t[1]+'%</i></b></td>'+hsn.map(() => '<td></td>').join('')+'<td></td><td></td><td></td><td class="n">'+gstMoney(t[2])+'</td></tr>').join('')+
     '<tr class="fill"><td></td><td></td>'+hsn.map(() => '<td></td>').join('')+'<td></td><td></td><td></td><td></td></tr>'+
-    '<tr class="total"><td></td><td class="n">Total</td>'+hsn.map(() => '<td></td>').join('')+'<td class="n"><b>'+inv.qty+' Pcs</b></td><td></td><td></td><td class="n"><b>₹ '+gstMoney(inv.total)+'</b></td></tr></tbody></table>';
+    '<tr class="total"><td></td><td class="n">Total</td>'+hsn.map(() => '<td></td>').join('')+'<td class="n"><b>'+inv.qty+' '+gstUnitSplit(inv.item).unit+'</b></td><td></td><td></td><td class="n"><b>₹ '+gstMoney(inv.total)+'</b></td></tr></tbody></table>';
   const words = '<div class="box"><span class="eoe">E. &amp; O.E</span><small>Amount Chargeable (in words)</small><b>'+gstWords(inv.total)+'</b></div>';
   const analysis = !taxed ? '' : '<table class="analysis"><tr><th rowspan="2">HSN/SAC</th><th rowspan="2">Taxable<br>Value</th>'+taxes.map(t => '<th colspan="2">'+t[0]+'</th>').join('')+'<th rowspan="2">Total<br>Tax Amount</th></tr><tr>'+taxes.map(() => '<th>Rate</th><th>Amount</th>').join('')+'</tr>'+
     [[esc(g.hsn||''), ''], ['<b>Total</b>', 'total']].map(r => '<tr class="'+r[1]+'"><td>'+r[0]+'</td><td class="n">'+gstMoney(inv.taxable)+'</td>'+taxes.map(t => '<td class="n">'+(r[1] ? '' : t[1]+'%')+'</td><td class="n">'+gstMoney(t[2])+'</td>').join('')+'<td class="n">'+gstMoney(inv.tax)+'</td></tr>').join('')+'</table>'+
