@@ -28,3 +28,14 @@ test('offline: other services are left alone', () => {
   assert.equal(get('http://localhost:11434/api/tags'), undefined);
   assert.equal(get('https://huggingface.co/model'), undefined);
 });
+
+test('install keeps the page and the two invoice PDF libraries, and still installs when they cannot be fetched', async () => {
+  const put = [], on = {}, cache = { match: async () => undefined, put: async (r, v) => { put.push(r); }, add: async () => {} };
+  new Function('self', 'caches', 'fetch', 'setTimeout', sw)({ addEventListener: (k, f) => { on[k] = f; }, location: { origin: 'https://app.test' }, skipWaiting() {}, clients: { claim() {} } },
+    { open: async () => cache, keys: async () => [] }, async u => ({ ok: false, type: 'opaque', url: u }), f => setTimeout(f, 5));
+  let wait; on.install({ waitUntil: p => { wait = p; } }); await wait;
+  assert.ok(put.some(u => /html2canvas@1\.4\.1/.test(u)) && put.some(u => /jspdf@2\.5\.2/.test(u)));
+  put.length = 0; new Function('self', 'caches', 'fetch', 'setTimeout', sw)({ addEventListener: (k, f) => { on[k] = f; }, location: { origin: 'https://app.test' }, skipWaiting() {}, clients: { claim() {} } },
+    { open: async () => cache, keys: async () => [] }, async () => { throw new TypeError('offline'); }, f => setTimeout(f, 5));
+  on.install({ waitUntil: p => { wait = p; } }); await wait;
+});

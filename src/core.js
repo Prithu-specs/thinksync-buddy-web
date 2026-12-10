@@ -35,6 +35,7 @@ function welcomeHtml(){
   const IC={notes:'📝',talk:'🎙️',standin:'🧑\u200d💼',voice:'🔊',notebook:'📚',workspace:'📊',team:'💬',backup:'🔒',orders:'📦'}, SH={notes:'Notes',talk:'Meetings',standin:'Stand-in',voice:'Voice',notebook:'Notebooks',workspace:'Trackers',team:'Topic Chats',backup:'Backup',orders:'Orders',gst:'GST',books:'Accounts'};
   return '<div class="wrap"><div class="h1">Pick your tools</div><div class="sub">Tap to choose. Add or remove any later.</div><div class="card">'+uiLangRow()+'</div>'+
     '<div class="wgrid">'+ORDER.filter(avail).map(n => '<label class="wtile" title="'+(CATALOG[CATALOG[n].needs||'x']?'Needs '+CATALOG[CATALOG[n].needs].title+'. ':'')+CATALOG[n].desc.replace(/"/g,'&quot;')+'"><input type="checkbox" data-wm="'+n+'"'+(WELCOME[n]?' checked':'')+'><span class="wic">'+(IC[n]||'✨')+'</span><b>'+(SH[n]||CATALOG[n].title)+'</b><i class="wok">✓</i></label>').join('')+'</div>'+
+    '<div class="sub" style="margin:10px 0 0"><button class="chip" data-act="welcomebiz">Small business only: orders, GST, accounts, backup</button></div>'+
     '<button class="btn bigstart" data-act="welcomego">Start ▶</button></div>';
 }
 function chooseModules(pick){
@@ -293,7 +294,7 @@ function render(){
       '<div class="card"><h3>Welcome tour</h3><div class="add"><button class="chip" data-tour="again">Show the tour again</button></div></div>'+(typeof dockCard==='function'?dockCard():'')+permsCard()+(has('backup')?backupSettings():'')+featuresCard()+(has('standin')?standinSettings():'')+(has('voice')?voiceSettings():'')+(has('talk')?talkSettings():'')+'</div>';
   }
   M.innerHTML = h; iconify(M); animateIn(M); if (typeof dockDraw==='function') dockDraw();
-  drawToasts(); hydrateMedia();
+  drawToasts(); hydrateMedia(); if (typeof ordAfterRender==='function') ordAfterRender();
 }
 // ---- Reminders in plain words: finds "remind me to ... tomorrow at 5 pm" (English, Hindi, Hinglish) and returns a task and a time ----
 const REM_TRIG = /(remind me|set (?:a |an )?reminder|reminder|don'?t forget|do not forget|remember to|yaad\s*dila\w*|yaad\s*rakh\w*|याद\s*दिला[\p{L}\p{M}]*|याद\s*रख[\p{L}\p{M}]*|रिमाइंडर)/iu;
@@ -516,6 +517,7 @@ document.addEventListener('click', async e => {
     case 'dlsoul': saveText('soul.md', db.profile.soul); break;
     case 'dluser': saveText('user.md', db.profile.user); break;
     case 'undolearn': { const h = db.profile.history.shift(); if (h){ db.profile.soul = h.soul; db.profile.user = h.user; save(); render(); } break; }
+    case 'welcomebiz': WELCOME = {}; ORDER.forEach(n => { WELCOME[n] = ['notes','workspace','orders','gst','books','backup'].includes(n); }); render(); break;
     case 'welcomego': chooseModules(WELCOME); break;
     case 'modinstall': { b.disabled = true; modInstall(d.id).then(()=>{ info(CATALOG[d.id].title+' installed'); render(); }).catch(e=>{ b.disabled = false; info(e.message || 'Install failed'); }); break; }
     case 'modremove': if (confirm('Remove '+CATALOG[d.id].title+' from this device? Your notes and data are kept.')) modRemove(d.id); break;

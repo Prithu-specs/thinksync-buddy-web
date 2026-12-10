@@ -1,7 +1,9 @@
 // Offline copy, so the app still opens when the internet is weak or gone.
 // The speech library (jsDelivr, version in the address) is kept after first use; the speech model is cached by that library itself.
-const CACHE = 'tsb-offline-1';
-self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.add('./')).then(() => self.skipWaiting())));
+const CACHE = 'tsb-offline-2';
+// The two libraries that make the invoice PDF are fetched when the app is first installed, so the first PDF works with no internet.
+const PDF_LIBS = ['https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js', 'https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js'];
+self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(async c => { await c.add('./'); await Promise.all(PDF_LIBS.map(u => fetch(u, {mode:'no-cors'}).then(r => c.put(u, r)).catch(() => {}))); }).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('tsb-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
   const r = e.request, u = new URL(r.url), lib = u.hostname === 'cdn.jsdelivr.net', own = u.origin === self.location.origin;

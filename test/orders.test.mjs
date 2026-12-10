@@ -112,3 +112,43 @@ test('a 45 day vendor term is accepted', () => { const a = mk(); assert.match(sa
 const delivered = a => { for (const t of ['Gyan Deep wale navy order ka total 70000 hai', 'haan', 'Gyan Deep wale navy order deliver ho gaya', 'haan']) say(a, t); };
 for (const said of ['30 din', 'tees din', '30 दिन']) test(`"${said}" answers the payment term question`, () => { const a = mk(); delivered(a); assert.match(say(a, said), /Save kar doon/); assert.match(say(a, 'haan'), /Payment reminder .* laga diya/); });
 test('an unsupported term is asked again, and another command is not taken as a term', () => { const a = mk(); delivered(a); assert.match(say(a, '20 din'), /cash, 7, 15, 30/); assert.match(say(a, '15 din'), /Save kar doon/); say(a, 'nahi'); delivered(a); assert.match(say(a, 'Metro order mein 300 ki jagah 340 kar do'), /340/); });
+
+// ---- Any item, not only garments (added 10 Dec) ----
+test('"50 kg atta" is a new order with the unit kept, and no colour is asked for', () => {
+  const a = mk(); assert.match(say(a, 'Gupta ji ko 50 kg atta kal bhejna hai'), /Naya order: Gupta, atta \(kg\), quantity 50/);
+  assert.match(say(a, 'haan'), /Order jud gaya/); assert.equal(a.run('ordStore().list[3].item'), 'Atta (kg)'); assert.equal(a.run('ordStore().list[3].colour'), '');
+});
+test('"20 box biscuits" works after the words "naya order"', () => { const a = mk(); assert.match(say(a, 'naya order gupta ji ka 20 box biscuits kal bhejna hai'), /biscuits \(box\), quantity 20/); });
+test('two items in one sentence: asks for one at a time, guesses nothing', () => { const a = mk(); assert.match(say(a, 'Gupta ji ko 50 kg atta aur 10 litre tel bhejna hai'), /ek hi saamaan/); assert.equal(a.run('ordStore().list.length'), 3); });
+test('a free item can be named when it is asked for', () => { const a = mk(); say(a, 'naya order sharma ji ka 40 kal bhejna hai'); assert.match(say(a, 'atta'), /Sharma, atta, quantity 40/); });
+test('garment orders still ask for the colour', () => { const a = mk(); assert.match(say(a, 'naya order gupta ji ka 200 shirt kal bhejna hai'), /Kaunsa colour/); });
+test('a new buyer with a garment is a new order even without the words "naya order"', () => { assert.match(say(mk(), 'Gupta ji ko 200 white shirt kal bhejna hai'), /Naya order: Gupta, white shirt, quantity 200/); });
+test('a free-item order can be changed by its buyer and item', () => { const a = mk(); say(a, 'Gupta ji ko 50 kg atta kal bhejna hai'); say(a, 'haan'); assert.match(say(a, 'Gupta ka atta order 70 kar do'), /quantity 50 se 70/); });
+test('a question about tomorrow is still a question, not a new order', () => { assert.match(say(mk(), 'Kal kya bhejna hai?'), /Kal \(/); });
+
+// ---- Demo: one click puts back the made-up orders, vendor and GSTIN ----
+const mkd = () => { const a = load(['notes', 'talk', 'workspace', 'orders', 'gst', 'books']); a.run('ordSeed()'); return a; };
+test('Reset demo: amounts, terms, own GSTIN, Udyam vendor, GST on, and the receivable can be asked', () => {
+  const a = mkd(); a.run("db.settings.mods={notes:true,workspace:true,orders:true,gst:true,books:true,talk:true}"); say(a, 'naya order gupta ji ka 20 box biscuits kal bhejna hai'); say(a, 'haan');
+  a.run('ordDemoLoad()');
+  assert.equal(a.run('ordStore().list.length'), 3); assert.equal(a.run('ordStore().list.map(o => o.total).join()'), '70000,48000,90000');
+  assert.equal(a.run('gstOn()'), true); assert.equal(a.run("gstinValid(gstStore().myGstin) && gstinValid(gstStore().vendors['ramesh fabrics'].gstin) && gstStore().vendors['ramesh fabrics'].udyam"), true);
+  assert.equal(a.run("has('talk')"), false);
+  assert.match(say(a, 'Kiska payment baaki hai?'), /Metro Retail .*₹90000/);
+});
+test('Reset demo: the vendor bill sentence works without the word "vendor" and shows CGST + SGST and the 45 day warning', () => {
+  const a = mkd(); a.run('ordDemoLoad()'); const r = say(a, 'Ramesh Fabrics ka 21000 ka bill, 5 percent GST, 60 din');
+  assert.match(r, /CGST ₹500 \+ SGST ₹500/); assert.match(r, /45 din/); assert.doesNotMatch(r, /IGST/);
+});
+test('Reset demo: the invoice for the navy order has CGST + SGST', () => { const a = mkd(); a.run('ordDemoLoad()'); assert.match(say(a, 'Gyan Deep navy order ka invoice banao, plus 5 percent GST'), /CGST ₹1750 \+ SGST ₹1750/); });
+test('Reset demo keeps a copy of what was there', () => { const a = mkd(); a.run('ordDemoLoad()'); assert.ok(a.run("localStorage.getItem('talkbuddy.v1.before-demo')")); });
+
+// ---- UPI pay link in the payment reminder, docket kept (added 10 Dec) ----
+const mkp = () => { const a = mkd(); a.run('ordDemoLoad()'); return a; };
+test('payment reminder has no UPI link until you save your UPI id', () => { const a = mkp(); say(a, 'Metro ka payment ka WhatsApp message banao'); assert.match(a.run('ORD.note.text'), /payment baaki hai/); assert.doesNotMatch(a.run('ORD.note.text'), /upi:/); });
+test('with a UPI id saved the reminder carries a pay link with the amount', () => {
+  const a = mkp(); a.run("gstStore().upi = 'sharma@okbank'"); const t = a.run('ordPayText(ordById("ORD-103"))');
+  assert.match(t, /upi:\/\/pay\?pa=sharma@okbank&pn=.*&am=90000&cu=INR/);
+});
+test('a badly written UPI id gives no link', () => { const a = mkp(); a.run("gstStore().upi = 'not an id'"); assert.doesNotMatch(a.run('ordPayText(ordById("ORD-103"))'), /upi:/); });
+test('a docket is remembered by order, with its name and type', () => { const a = mkp(); a.run("gstDocketKeep('row1', {name:'lr.pdf', type:'application/pdf'})"); assert.equal(a.run("gstStore().dockets.row1.name"), 'lr.pdf'); assert.equal(a.run("gstStore().dockets.row1.mid"), 'docket-row1'); });

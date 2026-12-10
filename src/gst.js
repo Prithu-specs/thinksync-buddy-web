@@ -6,6 +6,12 @@ MODS.gst = true;
 
 const gstOn = () => !db.settings.mods || !!db.settings.mods.gst;
 const gstStore = () => { const o = ordStore(); const g = o.gst = o.gst || {}; g.vendors = g.vendors || {}; g.in2b = g.in2b || {}; g.myGstin = g.myGstin || ''; return g; };
+// Your UPI id, set once; the payment reminder then carries a pay link. Nothing is made up: with no id saved there is no link.
+const gstUpiOk = v => /^[A-Za-z0-9._-]{2,}@[A-Za-z]{2,}$/.test(String(v||'').trim());
+function gstUpiLink(amount, ref){
+  const id = String(gstStore().upi||'').trim(); if (!gstUpiOk(id) || !(amount>0)) return '';
+  return 'upi://pay?pa='+id+'&pn='+encodeURIComponent(gstStore().myName||'Shop')+'&am='+amount+'&cu=INR&tn='+encodeURIComponent('Order '+ref);
+}
 const gstInfo = name => gstStore().vendors[String(name||'').toLowerCase()] || {gstin:'', type:'regular', udyam:false};
 
 const GSTIN_ABC = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
@@ -165,6 +171,7 @@ function gstCard(){
   const g = gstStore(), bills = venList().filter(b => b.tax);
   return '<div class="card"><h3>GST on purchases</h3>'+
     '<div class="add"><input class="field" id="gst-mine" aria-label="Your GSTIN" placeholder="Your GSTIN" value="'+esc(g.myGstin)+'"><button class="chip" data-gst="mine">Save mine</button></div>'+
+    '<div class="add" style="margin-top:8px"><input class="field" id="gst-upi" aria-label="Your UPI id" placeholder="Your UPI id, like shop@bank" value="'+esc(g.upi||'')+'"><button class="chip" data-gst="upi">Save UPI id</button></div>'+
     '<div class="sub">GST is optional. A vendor without GST needs only a name: say the bill with "bina GST", or just say the bill without a rate.</div>'+
     '<div class="add" style="margin-top:8px;flex-wrap:wrap">'+vname+'<input class="field" id="gst-gstin" aria-label="Vendor GSTIN" placeholder="Vendor GSTIN">'+
     '<select class="field" id="gst-type" aria-label="Vendor type"><option value="regular">Regular</option><option value="composition">Composition</option><option value="unregistered">Unregistered</option></select>'+
@@ -179,6 +186,7 @@ document.addEventListener('click', e => {
   const b = e.target.closest && e.target.closest('button[data-gst]'); if (!b) return;
   const val = id => (document.getElementById(id)||{}).value || '';
   if (b.dataset.gst === 'mine'){ const g = val('gst-mine').trim().toUpperCase(); if (g && !gstinValid(g)) ORD.gstMsg = 'That GSTIN is not valid. Check each character.'; else { gstStore().myGstin = g; save(); ORD.gstMsg = 'Saved your GSTIN.'; } }
+  else if (b.dataset.gst === 'upi'){ const u = val('gst-upi').trim(); if (u && !gstUpiOk(u)) ORD.gstMsg = 'That UPI id does not look right. It is like shop@bank.'; else { gstStore().upi = u; save(); ORD.gstMsg = u ? 'Saved your UPI id. Payment reminders now carry a pay link.' : 'UPI id removed.'; } }
   else if (b.dataset.gst === 'buyer') ORD.gstMsg = gstSaveBuyer(val('gst-bname'), val('gst-bgstin'), val('gst-baddr'));
   else if (b.dataset.gst === 'print') return gstPrint(b.dataset.row);
   else if (b.dataset.gst === 'wa') return gstWhatsApp(b.dataset.row);
@@ -335,6 +343,18 @@ function gstPrepare(rowId){
   if (window.__TAURI__ || !window.HTMLIFrameElement || !gstInvoices()[rowId] || GST_SEND.files[rowId] || GST_SEND.busy) return;
   setTimeout(() => gstMakePdf(rowId), 0);
 }
+// The docket picture or PDF is kept on this device (the same place as sticky-note pictures), so it is still there after a reload.
+function gstDocketKeep(rowId, file){
+  const dk = gstStore().dockets = gstStore().dockets || {}; dk[rowId] = {mid:'docket-'+rowId, name:file.name, type:file.type}; save();
+  if (typeof mediaPut==='function') mediaPut('docket-'+rowId, file).catch(() => flash('The docket is attached now, but could not be kept for later.'));
+}
+async function gstDocketLoad(){
+  const dk = (gstStore().dockets) || {}; let any = false;
+  for (const [rowId, m] of Object.entries(dk)){ if (GST_SEND.docket[rowId]) continue;
+    try { const r = await mediaDo('readonly', st => st.get(m.mid)); if (r && r.blob){ GST_SEND.docket[rowId] = new File([r.blob], m.name || 'docket', {type:m.type || r.blob.type}); any = true; } } catch(x){} }
+  if (any) render();
+}
+if (typeof setTimeout==='function') setTimeout(() => { try { gstDocketLoad(); } catch(x){} }, 300);
 const gstSendFiles = rowId => [GST_SEND.files[rowId], GST_SEND.docket[rowId]].filter(Boolean);
 function gstSaveFile(file){ const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click(); }
 function gstShare(rowId){
@@ -370,7 +390,7 @@ function gstSalesCard(){
     '<div class="sub">'+(on ? 'Say "Gyan Deep navy order ka invoice banao 5 percent GST". A buyer without a GSTIN needs no setup.' : 'Say "Gyan Deep navy order ka bill banao".')+'</div></div>';
 }
 document.addEventListener('change', e => { const d = e.target.dataset || {};
-  if (d.gstfile){ if (e.target.files[0]){ GST_SEND.docket[d.gstfile] = e.target.files[0]; flash('Docket attached.'); render(); } return; }
+  if (d.gstfile){ if (e.target.files[0]){ const f = e.target.files[0]; GST_SEND.docket[d.gstfile] = f; gstDocketKeep(d.gstfile, f); flash('Docket attached.'); render(); } return; }
   if (d.gstdoc){ const inv = gstInvoices()[d.row]; inv[d.gstdoc] = e.target.value.trim(); delete GST_SEND.files[d.row]; save(); return; }
   if (d.gstmetype !== undefined){ gstStore().myType = e.target.value; save(); render(); }
   else if (d.gstset){ gstStore()[d.gstset] = e.target.value.trim(); save(); } });
